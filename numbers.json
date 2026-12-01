@@ -1,50 +1,50 @@
 {
- "measured_at": "2026-12-01T20:50:40+00:00",
- "commit": "8b6209b",
+ "measured_at": "2026-12-01T20:53:53+00:00",
+ "commit": "f1ebf05",
  "scope": "England inland bathing waters (rivers and lakes) that sit on the OS Open Rivers network",
  "sites": 36,
  "upstream_cap_m": 25000,
  "headline": {
   "circle_radius_m": 5000,
   "circle_overflows": 406,
-  "circle_not_connected": 260,
-  "circle_not_connected_pct": 64,
+  "circle_not_connected": 254,
+  "circle_not_connected_pct": 63,
   "circle_unmapped": 85,
-  "graph_upstream": 221,
-  "graph_upstream_hours_2025": 63784,
-  "missed_by_circle": 160,
-  "missed_hours_2025": 53680
+  "graph_upstream": 229,
+  "graph_upstream_hours_2025": 62123,
+  "missed_by_circle": 162,
+  "missed_hours_2025": 52693
  },
  "baselines": {
   "2000": {
    "circle": 158,
-   "upstream": 35,
-   "not_connected": 113,
+   "upstream": 42,
+   "not_connected": 106,
    "unmapped": 10,
-   "missed": 186,
-   "missed_hours": 60997
+   "missed": 187,
+   "missed_hours": 57290
   },
   "5000": {
    "circle": 406,
-   "upstream": 61,
-   "not_connected": 260,
+   "upstream": 67,
+   "not_connected": 254,
    "unmapped": 85,
-   "missed": 160,
-   "missed_hours": 53680
+   "missed": 162,
+   "missed_hours": 52693
   },
   "10000": {
    "circle": 1252,
-   "upstream": 154,
-   "not_connected": 829,
+   "upstream": 160,
+   "not_connected": 823,
    "unmapped": 269,
-   "missed": 73,
-   "missed_hours": 28804
+   "missed": 75,
+   "missed_hours": 27817
   }
  },
  "company_listed_check": {
   "listed": 61,
-  "upstream": 45,
-  "downstream_or_other_river": 11,
+  "upstream": 51,
+  "downstream_or_other_river": 5,
   "not_on_mapped_rivers_or_far": 5
  },
  "per_site": [
@@ -136,10 +136,10 @@
    "id": "ukh1401-11051",
    "name": "Friars Meadow, River Stour",
    "kind": "river",
-   "upstream": 7,
+   "upstream": 6,
    "upstream_hours": 121,
    "circle": 7,
-   "circle_not_connected": 1,
+   "circle_not_connected": 2,
    "circle_unmapped": 1,
    "missed_by_circle": 2,
    "missed_hours": 83
@@ -220,13 +220,13 @@
    "id": "ukj3308-19001",
    "name": "River Avon at Fordingbridge",
    "kind": "river",
-   "upstream": 4,
-   "upstream_hours": 1175,
+   "upstream": 8,
+   "upstream_hours": 1195,
    "circle": 2,
    "circle_not_connected": 1,
    "circle_unmapped": 0,
-   "missed_by_circle": 3,
-   "missed_hours": 1149
+   "missed_by_circle": 7,
+   "missed_hours": 1169
   },
   {
    "id": "ukk1500-19002",
@@ -244,22 +244,22 @@
    "id": "ukk2301-36051",
    "name": "River Frome at Farleigh Hungerford",
    "kind": "river",
-   "upstream": 28,
-   "upstream_hours": 4295,
+   "upstream": 26,
+   "upstream_hours": 3289,
    "circle": 23,
    "circle_not_connected": 19,
    "circle_unmapped": 2,
-   "missed_by_circle": 26,
-   "missed_hours": 3766
+   "missed_by_circle": 24,
+   "missed_hours": 2759
   },
   {
    "id": "ukd4308-46501",
    "name": "River Ribble at Edisford Bridge",
    "kind": "river",
-   "upstream": 9,
-   "upstream_hours": 1928,
+   "upstream": 10,
+   "upstream_hours": 3864,
    "circle": 10,
-   "circle_not_connected": 5,
+   "circle_not_connected": 4,
    "circle_unmapped": 1,
    "missed_by_circle": 5,
    "missed_hours": 1474
@@ -280,10 +280,10 @@
    "id": "ukg2200-36071",
    "name": "River Severn in Shrewsbury",
    "kind": "river",
-   "upstream": 2,
-   "upstream_hours": 1045,
+   "upstream": 9,
+   "upstream_hours": 1155,
    "circle": 50,
-   "circle_not_connected": 40,
+   "circle_not_connected": 33,
    "circle_unmapped": 9,
    "missed_by_circle": 1,
    "missed_hours": 998
@@ -388,10 +388,10 @@
    "id": "ukj1403-11947",
    "name": "Wallingford Beach, River Thames",
    "kind": "river",
-   "upstream": 5,
-   "upstream_hours": 3932,
+   "upstream": 4,
+   "upstream_hours": 1211,
    "circle": 3,
-   "circle_not_connected": 1,
+   "circle_not_connected": 2,
    "circle_unmapped": 1,
    "missed_by_circle": 4,
    "missed_hours": 1211

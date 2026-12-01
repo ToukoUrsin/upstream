@@ -4,13 +4,13 @@ Pick an English bathing water and see every storm overflow that drains into it, 
 
 **Live:** https://hk-relate.fly.dev
 
-**The number** (from [`numbers.json`](numbers.json), measured by [`scripts/measure.py`](scripts/measure.py) on the committed store): around England's 36 river and lake bathing waters, a 5 km circle (the usual "what's near my swim spot" query) flags 406 storm overflows. **249 of them (61%) sit on rivers that can't flow to the site**, and 85 more are on streams the river map doesn't hold. Following the river instead finds 229 overflows within 25 km upstream; **the circle misses 157 of them, which spilled for 52,633 hours in 2025.** As a check, the water companies' own 2025 returns link 61 overflows to these sites; the graph places 51 of them upstream.
+**The number** (from [`numbers.json`](numbers.json), measured by [`scripts/measure.py`](scripts/measure.py) on the committed store): around England's 36 river and lake bathing waters, a 5 km circle (the usual "what's near my swim spot" query) flags 406 storm overflows. **254 of them (63%) sit on rivers that can't flow to the site**, and 85 more are on streams the river map doesn't hold. Following the river instead finds 229 overflows within 25 km upstream; **the circle misses 162 of them, which spilled for 52,693 hours in 2025.** As a check, the water companies' own 2025 returns link 61 overflows to these sites; the graph places 51 of them upstream.
 
 Reproduce: `python scripts/measure.py` (reads `store/upstream.rl`, rewrites `numbers.json`).
 
 ## Use case
 
-Wild swimmers, rowers and paddlers check a river before getting in. The public tools show storm overflows on a map, and the natural question, "what is near my swim spot?", gets answered with a distance. Water does not flow by distance: an overflow 1 km downstream can't reach you, and one 15 km upstream can. Upstream answers the real question, "what drains into this water?", for all 464 designated bathing waters in England, and says which of those overflows are spilling right now.
+Wild swimmers, rowers and paddlers check a river before getting in. The public tools show storm overflows on a map, and the natural question, "what is near my swim spot?", gets answered with a distance. Water does not flow by distance: an overflow 1 km downstream can't reach you, and one 15 km upstream can. Upstream answers the real question, "what drains into this water?", and says which of those overflows are spilling right now. It covers England's 464 designated bathing waters: river and lake sites get the river traced upstream; beaches and estuaries, where tides move water both ways, get the rivers reaching the sea nearby and the outfalls straight into the water.
 
 Example: [Wharfe at Cromwheel, Ilkley](https://hk-relate.fly.dev/#/s/uke4100-08901), England's first designated river bathing water. 12 overflows drain into it within 25 km of river (1,648 spill hours in 2025). A 5 km circle flags 14, and 8 of those are downstream or on other streams.
 
@@ -23,7 +23,7 @@ Example: [Wharfe at Cromwheel, Ilkley](https://hk-relate.fly.dev/#/s/uke4100-089
 **What the graph models:**
 
 ```
-(:Reach {i, name, form, len, d_out, sea, loc: point, line})-[:FLOWS_TO]->(:Reach)      91,550 river stretches, 90,969 edges, following the water
+(:Reach {i, name, form, len, d_out, sea, loc: point, line})-[:FLOWS_TO]->(:Reach)      94,023 river stretches, 93,556 edges, following the water
 (:Overflow {uid, site, company, receiving, spills, hours, edm_pct, loc: point})
       -[:SPILLS_INTO {snap_m, along}]->(:Reach)                                        14,302 overflows, 10,037 placed on a river
 (:BathingWater {id, name, kind, classification, district, loc: point})
@@ -34,7 +34,7 @@ Example: [Wharfe at Cromwheel, Ilkley](https://hk-relate.fly.dev/#/s/uke4100-089
 POINT INDEX on Overflow.loc and BathingWater.loc
 ```
 
-`d_out` is each reach's distance to the sea along the river. The upstream walk is one quantified path pattern with an inline predicate, so it stops at the chosen distance instead of expanding the whole basin (48 ms for Ilkley; a post-filtered variable-length match took 26 s):
+`d_out` is the longest route along the river from the end of each reach to the end of the network (the sea, for most rivers). It rises along every FLOWS_TO edge, so a difference in `d_out` is a distance along the river. The upstream walk is one quantified path pattern with an inline predicate, so it stops at the chosen distance instead of expanding the whole basin:
 
 ```cypher
 MATCH (b:BathingWater {id: $id})-[s:SAMPLED_AT]->(r:Reach)
@@ -45,7 +45,7 @@ WHERE u <> r OR sp.along <= s.along + 0.02
 RETURN o.uid AS uid, round(u.d_out - r.d_out + u.len * (1 - sp.along)) AS river_m
 ```
 
-The circle baseline is `point.distance(o.loc, b.loc) <= 5000` on the same store. Every query the app runs is in [`server/queries.py`](server/queries.py), and each site page shows its Cypher and timing.
+Lake sites add one more query: outfalls into the same lake within 2 km of the sampling point, because a lake mixes (`LAKE_DIRECT`). The circle baseline is `point.distance(o.loc, b.loc) <= 5000` on the same store. Every query the app runs is in [`server/queries.py`](server/queries.py), and each site page shows its Cypher and how long its queries took.
 
 ## Setup and run
 
@@ -76,7 +76,7 @@ Rebuild everything from the public sources (about 3 minutes, ~100 MB download):
 ```bash
 pip install shapely pyproj
 python scripts/fetch.py          # OS Open Rivers, EA overflow returns 2025, live company feeds, EA bathing waters -> data/raw/
-python scripts/prepare.py        # river network, snapping -> data/build/*.json
+python scripts/prepare.py        # river network, repairs, snapping -> data/build/*.json
 python scripts/build_store.py    # -> store/upstream.rl
 python scripts/export_web.py     # site list and live-feed id map for the app
 python scripts/measure.py        # -> numbers.json
@@ -111,6 +111,8 @@ Deployed on Fly.io (one shared-cpu machine, 512 MB, stops when idle). The static
 
 ## Limits
 
+- OS Open Rivers has breaks: some links are drawn against the flow, and some rivers stop short of the next link. `prepare.py` reverses a link where two links of the same river meet head to head and it then reaches the sea (196 links), and joins a dead end to a sea-reaching link within 150 m (118 joins). Links with no route to the sea drop from 12,245 to 3,346; the rest are mostly ponds, drains and fragments. `prepare.py` prints these counts on every build.
+- A lake site sits on the nearest point of the lake's main centreline, so a site near the head of a lake sees what flows in above it, and one near the outlet sees the whole lake. Outfalls straight into the same lake within 2 km count too.
 - An overflow is placed on a river only within 250 m of one; overflows on small unmapped streams are shown as unmapped, not guessed.
 - Distance along the river stands in for impact. Dilution, rainfall and travel time are not modelled.
 - Coast and estuaries are tidal, so their pages list what drains in nearby (rivers reaching the sea within 3 km, outfalls straight into the water within 2 km) rather than "upstream".
