@@ -113,19 +113,22 @@ for f in edm:
                     x=round(x), y=round(y), lon=round(lon, 5), lat=round(lat, 5), reach=ri, **(sn or {})))
 print('overflows', len(ovf), 'snapped', sum(o['reach'] is not None for o in ovf), file=sys.stderr)
 
-# live status: attach to the nearest annual-return overflow within 75 m, else keep as its own monitor
+# live status: attach to the annual-return overflow with the same id, else the nearest within 75 m, else keep as its own monitor
 live = json.load(open(os.path.join(RAW, 'live.json')))
 otree = STRtree([Point(o['x'], o['y']) for o in ovf])
 live_rows = []; matched = 0
+uids = {o['uid'] for o in ovf}
 for f in live['features']:
-    a = f['attributes']
+    a = {k[:1].upper() + k[1:]: v for k, v in f['attributes'].items()}  # South West Water's feed uses lowerCamel field names
+    a['_source'] = f['attributes'].get('_source')
     if a.get('Longitude') is None or a.get('Latitude') is None: continue
     x, y = to_bng(a['Longitude'], a['Latitude'])
     idx = otree.query(Point(x, y).buffer(75))
     best = min(((Point(ovf[i]['x'], ovf[i]['y']).distance(Point(x, y)), i) for i in idx), default=None)
     row = dict(id=a.get('Id'), company=a.get('_source'), status=a.get('Status'), status_start=a.get('StatusStart'), last_start=a.get('LatestEventStart'),
                last_end=a.get('LatestEventEnd'), updated=a.get('LastUpdated'), receiving=a.get('ReceivingWaterCourse'), lon=round(a['Longitude'], 5), lat=round(a['Latitude'], 5))
-    if best: row['overflow'] = ovf[best[1]]['uid']; matched += 1
+    if a.get('Id') in uids: row['overflow'] = a['Id']; matched += 1   # most feeds reuse the EA permit-site id
+    elif best: row['overflow'] = ovf[best[1]]['uid']; matched += 1
     else:
         ri, sn = snap(x, y, SNAP_OVERFLOW_M, a.get('ReceivingWaterCourse') or '')
         row['reach'] = ri; row.update(sn or {}); row['x'] = round(x); row['y'] = round(y)

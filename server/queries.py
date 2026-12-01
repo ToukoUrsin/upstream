@@ -60,7 +60,7 @@ class Store:
 
     def upstream(self, site, cap):
         rows = self.q(UPSTREAM if site['reach'] is not None else UPSTREAM_COAST, id=site['id'], cap=float(cap))
-        return {r['uid']: r['river_m'] for r in rows}
+        return {r['uid']: r['river_m'] for r in rows if r['river_m'] <= cap}
 
     def circle(self, site, radius):
         return {r['uid']: r for r in self.q(CIRCLE, id=site['id'], r=float(radius))}
