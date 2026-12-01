@@ -1,6 +1,6 @@
 {
- "measured_at": "2026-12-01T19:28:40+00:00",
- "commit": null,
+ "measured_at": "2026-12-01T19:41:56+00:00",
+ "commit": "e0e4e45",
  "scope": "England inland bathing waters (rivers and lakes) that sit on the OS Open Rivers network",
  "sites": 36,
  "upstream_cap_m": 25000,
@@ -10,10 +10,10 @@
   "circle_not_connected": 249,
   "circle_not_connected_pct": 61,
   "circle_unmapped": 85,
-  "graph_upstream": 237,
-  "graph_upstream_hours_2025": 71220,
-  "missed_by_circle": 165,
-  "missed_hours_2025": 54055
+  "graph_upstream": 229,
+  "graph_upstream_hours_2025": 69799,
+  "missed_by_circle": 157,
+  "missed_hours_2025": 52633
  },
  "baselines": {
   "2000": {
@@ -21,24 +21,24 @@
    "upstream": 43,
    "not_connected": 105,
    "unmapped": 10,
-   "missed": 194,
-   "missed_hours": 66559
+   "missed": 186,
+   "missed_hours": 65137
   },
   "5000": {
    "circle": 406,
    "upstream": 72,
    "not_connected": 249,
    "unmapped": 85,
-   "missed": 165,
-   "missed_hours": 54055
+   "missed": 157,
+   "missed_hours": 52633
   },
   "10000": {
    "circle": 1252,
    "upstream": 164,
    "not_connected": 819,
    "unmapped": 269,
-   "missed": 79,
-   "missed_hours": 29170
+   "missed": 71,
+   "missed_hours": 27748
   }
  },
  "company_listed_check": {
@@ -148,13 +148,13 @@
    "id": "uki2203-11942",
    "name": "Ham and Kingston, River Thames",
    "kind": "river",
-   "upstream": 9,
-   "upstream_hours": 1136,
+   "upstream": 8,
+   "upstream_hours": 664,
    "circle": 10,
    "circle_not_connected": 6,
    "circle_unmapped": 0,
-   "missed_by_circle": 5,
-   "missed_hours": 993
+   "missed_by_circle": 4,
+   "missed_hours": 521
   },
   {
    "id": "uki1101-11910",
@@ -208,13 +208,13 @@
    "id": "ukj1102-11941",
    "name": "Pangbourne Meadow, River Thames",
    "kind": "river",
-   "upstream": 5,
-   "upstream_hours": 3138,
+   "upstream": 4,
+   "upstream_hours": 3017,
    "circle": 1,
    "circle_not_connected": 1,
    "circle_unmapped": 0,
-   "missed_by_circle": 5,
-   "missed_hours": 3138
+   "missed_by_circle": 4,
+   "missed_hours": 3017
   },
   {
    "id": "ukj3308-19001",
@@ -232,25 +232,25 @@
    "id": "ukk1500-19002",
    "name": "River Avon at Queen Elizabeth Gardens",
    "kind": "river",
-   "upstream": 15,
-   "upstream_hours": 6407,
+   "upstream": 14,
+   "upstream_hours": 6307,
    "circle": 9,
    "circle_not_connected": 9,
    "circle_unmapped": 0,
-   "missed_by_circle": 15,
-   "missed_hours": 6407
+   "missed_by_circle": 14,
+   "missed_hours": 6307
   },
   {
    "id": "ukk2301-36051",
    "name": "River Frome at Farleigh Hungerford",
    "kind": "river",
-   "upstream": 30,
-   "upstream_hours": 4880,
+   "upstream": 28,
+   "upstream_hours": 4295,
    "circle": 23,
    "circle_not_connected": 19,
    "circle_unmapped": 2,
-   "missed_by_circle": 28,
-   "missed_hours": 4351
+   "missed_by_circle": 26,
+   "missed_hours": 3766
   },
   {
    "id": "ukd4308-46501",
@@ -268,13 +268,13 @@
    "id": "ukg2100-36070",
    "name": "River Severn at Ironbridge",
    "kind": "river",
-   "upstream": 7,
-   "upstream_hours": 732,
+   "upstream": 6,
+   "upstream_hours": 715,
    "circle": 19,
    "circle_not_connected": 13,
    "circle_unmapped": 3,
-   "missed_by_circle": 4,
-   "missed_hours": 154
+   "missed_by_circle": 3,
+   "missed_hours": 137
   },
   {
    "id": "ukg2200-36071",
@@ -400,13 +400,13 @@
    "id": "uke4100-08901",
    "name": "Wharfe at Cromwheel, Ilkley",
    "kind": "river",
-   "upstream": 14,
-   "upstream_hours": 1774,
+   "upstream": 12,
+   "upstream_hours": 1648,
    "circle": 14,
    "circle_not_connected": 8,
    "circle_unmapped": 0,
-   "missed_by_circle": 8,
-   "missed_hours": 1063
+   "missed_by_circle": 6,
+   "missed_hours": 936
   },
   {
    "id": "uke4200-08904",
