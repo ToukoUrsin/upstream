@@ -196,7 +196,7 @@ function renderFacts(d) {
     h += '<p class="big">No mapped river flows into this bathing water.</p><p class="line muted">There is nothing to follow upstream. Below: overflows within 5 km, for reference only; they may not drain here.</p>';
   } else {
     const where = s.kind === 'lake' ? 'drain into this lake within ' + capkm + ' km of river, or straight into it within 2 km' : s.kind === 'coast' ? 'drain here through rivers reaching the sea within 3 km (looking ' + capkm + ' km up them), or straight into the sea within 2 km' : s.kind === 'estuary' ? 'drain into this estuary within ' + capkm + ' km of river, or straight into it within 2 km' : 'drain here within ' + capkm + ' km of river';
-    h += '<p class="big"><em>' + main.length + '</em> storm overflow' + (main.length === 1 ? '' : 's') + ' ' + where + '.</p>';
+    h += main.length ? '<p class="big"><em>' + main.length + '</em> storm overflow' + (main.length === 1 ? '' : 's') + ' ' + where + '.</p>' : '<p class="big">No storm overflows ' + where + '.</p>';
     h += '<p class="line">' + (main.length ? 'Together they spilled for <b>' + fmt(hours) + ' hours</b> in 2025.' : 'None recorded upstream in the 2025 returns.') + '</p>';
     if (main.length) h += '<p class="line ' + (now.length ? 'now' : '') + '">' + (now.length ? (now.length + ' spilling now') : 'None spilling now') + ' <span class="small">· water company feeds, ' + esc(tz) + '</span></p>';
     if (s.kind === 'coast' || s.kind === 'estuary') h += '<p class="note">Tides move water both ways here, so read this as what reaches this water, not a verdict on the beach.</p>';
