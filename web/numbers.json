@@ -1,50 +1,50 @@
 {
- "measured_at": "2026-12-01T19:41:56+00:00",
- "commit": "e0e4e45",
+ "measured_at": "2026-12-01T20:50:40+00:00",
+ "commit": "8b6209b",
  "scope": "England inland bathing waters (rivers and lakes) that sit on the OS Open Rivers network",
  "sites": 36,
  "upstream_cap_m": 25000,
  "headline": {
   "circle_radius_m": 5000,
   "circle_overflows": 406,
-  "circle_not_connected": 249,
-  "circle_not_connected_pct": 61,
+  "circle_not_connected": 260,
+  "circle_not_connected_pct": 64,
   "circle_unmapped": 85,
-  "graph_upstream": 229,
-  "graph_upstream_hours_2025": 69799,
-  "missed_by_circle": 157,
-  "missed_hours_2025": 52633
+  "graph_upstream": 221,
+  "graph_upstream_hours_2025": 63784,
+  "missed_by_circle": 160,
+  "missed_hours_2025": 53680
  },
  "baselines": {
   "2000": {
    "circle": 158,
-   "upstream": 43,
-   "not_connected": 105,
+   "upstream": 35,
+   "not_connected": 113,
    "unmapped": 10,
    "missed": 186,
-   "missed_hours": 65137
+   "missed_hours": 60997
   },
   "5000": {
    "circle": 406,
-   "upstream": 72,
-   "not_connected": 249,
+   "upstream": 61,
+   "not_connected": 260,
    "unmapped": 85,
-   "missed": 157,
-   "missed_hours": 52633
+   "missed": 160,
+   "missed_hours": 53680
   },
   "10000": {
    "circle": 1252,
-   "upstream": 164,
-   "not_connected": 819,
+   "upstream": 154,
+   "not_connected": 829,
    "unmapped": 269,
-   "missed": 71,
-   "missed_hours": 27748
+   "missed": 73,
+   "missed_hours": 28804
   }
  },
  "company_listed_check": {
   "listed": 61,
-  "upstream": 51,
-  "downstream_or_other_river": 5,
+  "upstream": 45,
+  "downstream_or_other_river": 11,
   "not_on_mapped_rivers_or_far": 5
  },
  "per_site": [
@@ -52,10 +52,10 @@
    "id": "ukf1400-09750",
    "name": "Colwick Country Park (West Lake)",
    "kind": "lake",
-   "upstream": 0,
-   "upstream_hours": 0,
+   "upstream": 2,
+   "upstream_hours": 131,
    "circle": 35,
-   "circle_not_connected": 19,
+   "circle_not_connected": 17,
    "circle_unmapped": 16,
    "missed_by_circle": 0,
    "missed_hours": 0
@@ -64,10 +64,10 @@
    "id": "ukd1230-45750",
    "name": "Coniston Water, Boating Centre",
    "kind": "lake",
-   "upstream": 2,
-   "upstream_hours": 2081,
+   "upstream": 1,
+   "upstream_hours": 1765,
    "circle": 3,
-   "circle_not_connected": 1,
+   "circle_not_connected": 2,
    "circle_unmapped": 0,
    "missed_by_circle": 0,
    "missed_hours": 0
@@ -88,13 +88,13 @@
    "id": "ukd1230-45775",
    "name": "Coniston Water, Monk Coniston",
    "kind": "lake",
-   "upstream": 2,
-   "upstream_hours": 2081,
+   "upstream": 0,
+   "upstream_hours": 0,
    "circle": 2,
-   "circle_not_connected": 1,
+   "circle_not_connected": 2,
    "circle_unmapped": 0,
-   "missed_by_circle": 1,
-   "missed_hours": 316
+   "missed_by_circle": 0,
+   "missed_hours": 0
   },
   {
    "id": "ukd1101-45800",
@@ -232,13 +232,13 @@
    "id": "ukk1500-19002",
    "name": "River Avon at Queen Elizabeth Gardens",
    "kind": "river",
-   "upstream": 14,
-   "upstream_hours": 6307,
+   "upstream": 9,
+   "upstream_hours": 5958,
    "circle": 9,
    "circle_not_connected": 9,
    "circle_unmapped": 0,
-   "missed_by_circle": 14,
-   "missed_hours": 6307
+   "missed_by_circle": 9,
+   "missed_hours": 5958
   },
   {
    "id": "ukk2301-36051",
@@ -280,10 +280,10 @@
    "id": "ukg2200-36071",
    "name": "River Severn in Shrewsbury",
    "kind": "river",
-   "upstream": 9,
-   "upstream_hours": 1155,
+   "upstream": 2,
+   "upstream_hours": 1045,
    "circle": 50,
-   "circle_not_connected": 33,
+   "circle_not_connected": 40,
    "circle_unmapped": 9,
    "missed_by_circle": 1,
    "missed_hours": 998
@@ -352,13 +352,13 @@
    "id": "ukh1201-09801",
    "name": "Sheep's Green, River Cam",
    "kind": "river",
-   "upstream": 0,
-   "upstream_hours": 0,
+   "upstream": 8,
+   "upstream_hours": 2225,
    "circle": 2,
-   "circle_not_connected": 2,
+   "circle_not_connected": 1,
    "circle_unmapped": 0,
-   "missed_by_circle": 0,
-   "missed_hours": 0
+   "missed_by_circle": 7,
+   "missed_hours": 1842
   },
   {
    "id": "uke2204-08905",
@@ -436,37 +436,37 @@
    "id": "ukd1203-45625",
    "name": "Windermere, Lakeside YMCA",
    "kind": "lake",
-   "upstream": 5,
-   "upstream_hours": 4775,
+   "upstream": 6,
+   "upstream_hours": 5182,
    "circle": 0,
    "circle_not_connected": 0,
    "circle_unmapped": 0,
-   "missed_by_circle": 5,
-   "missed_hours": 4775
+   "missed_by_circle": 6,
+   "missed_hours": 5182
   },
   {
    "id": "ukd1203-45650",
    "name": "Windermere, Millerground Landing",
    "kind": "lake",
-   "upstream": 5,
-   "upstream_hours": 4775,
+   "upstream": 3,
+   "upstream_hours": 1814,
    "circle": 2,
-   "circle_not_connected": 0,
+   "circle_not_connected": 2,
    "circle_unmapped": 0,
    "missed_by_circle": 3,
-   "missed_hours": 2759
+   "missed_hours": 1814
   },
   {
    "id": "ukd1203-45675",
    "name": "Windermere, Rayrigg Meadow",
    "kind": "lake",
-   "upstream": 5,
-   "upstream_hours": 4775,
+   "upstream": 3,
+   "upstream_hours": 1814,
    "circle": 3,
-   "circle_not_connected": 0,
+   "circle_not_connected": 3,
    "circle_unmapped": 0,
-   "missed_by_circle": 2,
-   "missed_hours": 1406
+   "missed_by_circle": 3,
+   "missed_hours": 1814
   },
   {
    "id": "ukj1402-11946",

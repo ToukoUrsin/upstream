@@ -40,7 +40,7 @@ outlets = {nid for nid, cat in c.execute("select id, hydro_node_category from hy
 # 2) join a dead end (no outflow, not an outlet) to the start of the nearest link within REPAIR_GAP_M that reaches the sea.
 import heapq
 REPAIR_GAP_M = 150
-bridges = []
+bridges = []; reversed_ids = []
 def sea_routes():
     bs = collections.defaultdict(list)
     for L in links: bs[L['s']].append(L['i'])
@@ -76,7 +76,7 @@ for _ in range(5):
             d = min(ds[k] + links[k]['len'] for k in outs)
             if best is None or d < best[0]: best = (d, j)
         if best:
-            L = links[best[1]]; L['s'], L['e'] = L['e'], L['s']; L['geom'] = L['geom'].reverse(); rev += 1
+            L = links[best[1]]; L['s'], L['e'] = L['e'], L['s']; L['geom'] = L['geom'].reverse(); rev += 1; reversed_ids.append(best[1])
     ds, bs, dn = sea_routes()
     starts = [(i, Point(links[i]['geom'].coords[0])) for i in range(len(links)) if ds[i] < math.inf]
     stree = STRtree([p for _, p in starts]); br = 0
@@ -249,8 +249,9 @@ def snap_bathing(x, y, kind, name):
     if kind == 'river':
         toks = [t for t in re.findall(r"[a-z]+", name.lower()) if t not in STOP and len(t) > 2]
         named = [c for c in cands if links[c[1]]['name'] and any(t in links[c[1]]['name'].lower() for t in toks)]
-        if named:
-            best = max(named, key=lambda c: (upstream_count(c[1]), -c[0]))
+        if named:   # the main channel: largest upstream network among named reaches within 100 m of the nearest one
+            near = min(named)[0]
+            best = max((c for c in named if c[0] <= near + 100), key=lambda c: (upstream_count(c[1]), -c[0]))
         else:
             best = min(cands)
     else:
