@@ -159,14 +159,14 @@ function drawMap(d, fit) {
   const s = d.site;
   map.getSource('river').setData(fc(d.lines.map(([i, l]) => ({type: 'Feature', properties: {i}, geometry: {type: 'LineString', coordinates: decode(l)}}))));
   map.getSource('site').setData(fc([{type: 'Feature', geometry: {type: 'Point', coordinates: [s.lon, s.lat]}}]));
-  map.getSource('circle').setData(fc(showCircle ? [{type: 'Feature', geometry: {type: 'LineString', coordinates: circlePoly(s.lon, s.lat, 5000)}}] : []));
-  const shown = d.overflows.filter(o => o.role === 'upstream' || o.role === 'direct' || (showCircle && o.in_circle));
+  map.getSource('circle').setData(fc(showCircle || !s.on_network ? [{type: 'Feature', geometry: {type: 'LineString', coordinates: circlePoly(s.lon, s.lat, 5000)}}] : []));
+  const shown = d.overflows.filter(o => o.role === 'upstream' || o.role === 'direct' || ((showCircle || !s.on_network) && o.in_circle));
   map.getSource('ovf').setData(fc(shown.map(o => ({type: 'Feature', properties: {uid: o.uid, role: o.role === 'direct' ? 'upstream' : o.role, live: o.live, hours: o.hours},
     geometry: {type: 'Point', coordinates: [o.lon, o.lat]}}))));
   if (fit) {
     const b = new maplibregl.LngLatBounds([s.lon, s.lat], [s.lon, s.lat]);
     for (const o of d.overflows) if (o.role === 'upstream' || o.role === 'direct') b.extend([o.lon, o.lat]);
-    if (showCircle) circlePoly(s.lon, s.lat, 5000).forEach(p => b.extend(p));
+    if (showCircle || !s.on_network) circlePoly(s.lon, s.lat, 5000).forEach(p => b.extend(p));
     if (b.getNorthEast().lng - b.getSouthWest().lng < 0.02) map.jumpTo({center: [s.lon, s.lat], zoom: 12.5});
     else map.fitBounds(b, {padding: {top: 40, bottom: 30, left: 30, right: 50}, maxZoom: 13, duration: 0});
   }
@@ -192,25 +192,25 @@ function renderFacts(d) {
   const tz = fetched.toLocaleString('en-GB', {hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short'});
   let h = '';
   if (!s.on_network) {
-    h += '<p class="big">This bathing water isn\'t on the mapped river network.</p><p class="line muted">It is fed by springs, ponds or pipes the river map doesn\'t hold, so there is no river to follow. Below: overflows within 5 km, for reference only.</p>';
+    h += '<p class="big">No mapped river flows into this bathing water.</p><p class="line muted">There is nothing to follow upstream. Below: overflows within 5 km, for reference only; they may not drain here.</p>';
   } else {
-    const where = s.kind === 'coast' ? 'drain here through rivers reaching the sea within 3 km, or straight into the sea within 2 km' : s.kind === 'estuary' ? 'drain into this estuary within ' + capkm + ' km of river, or straight into it within 2 km' : 'drain here within ' + capkm + ' km of river';
+    const where = s.kind === 'coast' ? 'drain here through rivers reaching the sea within 3 km (looking ' + capkm + ' km up them), or straight into the sea within 2 km' : s.kind === 'estuary' ? 'drain into this estuary within ' + capkm + ' km of river, or straight into it within 2 km' : 'drain here within ' + capkm + ' km of river';
     h += '<p class="big"><em>' + main.length + '</em> storm overflow' + (main.length === 1 ? '' : 's') + ' ' + where + '.</p>';
     h += '<p class="line">' + (main.length ? 'Together they spilled for <b>' + fmt(hours) + ' hours</b> in 2025.' : 'None recorded upstream in the 2025 returns.') + '</p>';
-    h += '<p class="line ' + (now.length ? 'now' : '') + '">' + (now.length ? (now.length + ' spilling now') : 'None spilling now') + ' <span class="small">· water company feeds, ' + esc(tz) + '</span></p>';
+    if (main.length) h += '<p class="line ' + (now.length ? 'now' : '') + '">' + (now.length ? (now.length + ' spilling now') : 'None spilling now') + ' <span class="small">· water company feeds, ' + esc(tz) + '</span></p>';
     if (s.kind === 'coast' || s.kind === 'estuary') h += '<p class="note">Tides move water both ways here, so read this as what reaches this water, not a verdict on the beach.</p>';
     h += '<div class="seg" role="group" aria-label="How far upstream">' + [10000, 25000, 50000].map(c => '<button type="button" data-cap="' + c + '" aria-pressed="' + (c === d.cap) + '">' + c / 1000 + ' km</button>').join('') + '</div><div class="small">How far up the river to look</div>';
   }
-  h += '<div class="key"><span><i class="k-river"></i>River upstream</span><span><i class="k-up"></i>Overflow draining here, sized by 2025 hours</span>' + (showCircle ? '<span><i class="k-no"></i>In the circle, not draining here</span>' : '') + '</div>';
+  h += !s.on_network ? '<div class="key"><span><i class="k-no"></i>Overflow within 5 km</span></div>' : '<div class="key"><span><i class="k-river"></i>River upstream</span><span><i class="k-up"></i>Overflow draining here, sized by 2025 hours</span>' + (showCircle ? '<span><i class="k-no"></i>In the circle, not draining here</span>' : '') + '</div>';
   if (s.on_network && (s.kind === 'river' || s.kind === 'lake')) {
     h += '<div class="circle"><p>A 5 km circle, the usual way to ask “what\'s near my swim spot”, would flag <b>' + circ.length + '</b> overflow' + (circ.length === 1 ? '' : 's') + ' here. ' +
       (nc ? '<b>' + nc + '</b> sit on rivers that can\'t flow here' + (um ? ' and ' + um + ' on streams the river map doesn\'t hold' : '') + '. ' : um ? um + ' sit on streams the river map doesn\'t hold. ' : '') +
       (missed ? 'It misses <b>' + missed + '</b> upstream ones that do.' : 'It misses none of the upstream ones at this distance.') + '</p>' +
       '<button class="toggle" type="button" id="tc" aria-pressed="' + showCircle + '">' + (showCircle ? 'Hide the circle' : 'Show the circle on the map') + '</button></div>';
   }
-  const rows = d.overflows.filter(o => o.role === 'upstream' || o.role === 'direct' || (showCircle && o.in_circle));
+  const rows = d.overflows.filter(o => o.role === 'upstream' || o.role === 'direct' || ((showCircle || !s.on_network) && o.in_circle));
   if (rows.length) {
-    h += '<table><caption>' + (showCircle ? 'Draining here, and in the circle' : 'Draining here, nearest first') + '</caption><thead><tr><th scope="col">Overflow</th><th scope="col">' + (s.on_network ? 'River' : 'Away') + '</th><th scope="col">2025</th><th scope="col">Now</th></tr></thead><tbody>' +
+    h += '<table><caption>' + (!s.on_network ? 'Within 5 km' : showCircle ? 'Draining here, and in the circle' : 'Draining here, nearest first') + '</caption><thead><tr><th scope="col">Overflow</th><th scope="col">' + (s.on_network ? 'River' : 'Away') + '</th><th scope="col">2025</th><th scope="col">Now</th></tr></thead><tbody>' +
       rows.map(o => {
         const tag = o.role === 'upstream' ? '' : o.role === 'direct' ? 'straight into the water' : o.role === 'not_connected' ? 'in circle · can\'t flow here' : o.role === 'unmapped' ? 'in circle · unmapped stream' : o.role === 'upstream_far' ? 'in circle · over ' + capkm + ' km upstream' : '';
         return '<tr data-uid="' + esc(o.uid) + '" class="' + (o.live === 1 ? 'spill' : '') + '"><td>' + (o.live === 1 ? '<span class="dot" aria-hidden="true"></span>' : '') + esc(titleCase(o.site)) +
@@ -221,7 +221,7 @@ function renderFacts(d) {
   h += '<details><summary>The Cypher behind this</summary><p class="small">Run on an embedded <a href="https://relatedb.ai" rel="noopener">Relate</a> graph of ' + 'England\'s rivers: every reach is a node, every FLOWS_TO edge follows the water. This page\'s queries took ' + d.query_ms + ' ms.</p><pre>' + esc(d.cypher) + '</pre></details>';
   h += '<p class="src">Rivers: OS Open Rivers, contains OS data © Crown copyright and database right. Spill hours: Environment Agency storm overflow returns for 2025. Live status: the water companies\' storm overflow feeds (' + esc(d.live.source) + '). Bathing waters and classifications: Environment Agency. <a href="#/how">Method and limits</a>.</p>';
   $('#facts').innerHTML = h;
-  $('#facts').querySelectorAll('.seg button').forEach(b => b.onclick = () => { if (+b.dataset.cap === cap) return; cap = +b.dataset.cap; $('#facts').querySelectorAll('.seg button').forEach(x => x.disabled = true); openSite(s.id); });
+  $('#facts').querySelectorAll('.seg button').forEach(b => b.onclick = () => { if (+b.dataset.cap === cap) return; cap = +b.dataset.cap; $('#facts').querySelectorAll('.seg button').forEach(x => x.disabled = true); history.replaceState(null, '', '#/s/' + encodeURIComponent(s.id) + (cap === 25000 ? '' : '/' + cap / 1000)); openSite(s.id); });
   const tc = $('#tc'); if (tc) tc.onclick = () => { showCircle = !showCircle; renderFacts(d); if (map && map.getSource('ovf')) drawMap(d, true); };
   $('#facts').querySelectorAll('tr[data-uid]').forEach(tr => tr.onclick = () => focusRow(tr.dataset.uid, false));
 }
@@ -266,9 +266,9 @@ function renderHow() {
 /* ---------- routing ---------- */
 function route() {
   const h = location.hash;
-  const m = h.match(/^#\/s\/(.+)$/);
+  const m = h.match(/^#\/s\/([^/]+)(?:\/(10|25|50))?$/);
   for (const id of ['home', 'site', 'how']) $('#' + id).hidden = true;
-  if (m) { $('#site').hidden = false; openSite(decodeURIComponent(m[1])); if (map) setTimeout(() => map.resize(), 0); window.scrollTo(0, 0); }
+  if (m) { cap = m[2] ? +m[2] * 1000 : 25000; $('#site').hidden = false; openSite(decodeURIComponent(m[1])); if (map) setTimeout(() => map.resize(), 0); window.scrollTo(0, 0); }
   else if (h === '#/how') { $('#how').hidden = false; document.title = 'How this was measured · Upstream'; renderHow(); window.scrollTo(0, 0); }
   else { $('#home').hidden = false; document.title = 'Upstream: what drains into your swim spot'; req++; }
 }
