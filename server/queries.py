@@ -29,6 +29,12 @@ MATCH (b:BathingWater {id: $id})
 MATCH (o:Overflow) WHERE point.distance(o.loc, b.loc) <= $r AND NOT (o)-[:SPILLS_INTO]->(:Reach)
 RETURN o.uid AS uid, round(point.distance(o.loc, b.loc)) AS m
 '''
+# lake sites: outfalls into the same lake (any lake centreline) within r of the sampling point; a lake mixes, so these count
+LAKE_DIRECT = '''
+MATCH (b:BathingWater {id: $id})
+MATCH (o:Overflow)-[:SPILLS_INTO]->(u:Reach {form: 'lake'}) WHERE point.distance(o.loc, b.loc) <= $r
+RETURN o.uid AS uid, round(point.distance(o.loc, b.loc)) AS m
+'''
 LISTED = 'MATCH (o:Overflow)-[:LISTED_FOR]->(:BathingWater {id: $id}) RETURN o.uid AS uid'
 SITES = '''
 MATCH (b:BathingWater)
@@ -67,6 +73,9 @@ class Store:
 
     def direct(self, site, radius):
         return {r['uid']: r['m'] for r in self.q(DIRECT, id=site['id'], r=float(radius))}
+
+    def lake_direct(self, site, radius=2000):
+        return {r['uid']: r['m'] for r in self.q(LAKE_DIRECT, id=site['id'], r=float(radius))} if site['kind'] == 'lake' else {}
 
     def listed(self, site):
         return {r['uid'] for r in self.q(LISTED, id=site['id'])}

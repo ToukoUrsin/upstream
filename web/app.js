@@ -16,8 +16,8 @@ function norm(s) { return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u03
 function renderList() {
   const q = norm($('#q').value.trim());
   const words = q.split(/\s+/).filter(Boolean);
-  const hits = SITES.filter(s => { const t = norm([s.name, s.district, s.river].join(' ')); return words.every(w => t.includes(w)); });
-  if (!hits.length) { $('#list').innerHTML = '<p class="empty">No bathing water matches “' + esc($('#q').value.trim()) + '”. Try a town, a river or a beach name.</p>'; return; }
+  const hits = SITES.filter(s => { const t = norm([s.name, s.district, s.river, KIND[s.kind], s.kind === 'lake' && s.lat > 54.1 && s.lon < -2.6 ? 'lake district cumbria' : ''].join(' ')); return words.every(w => t.includes(w)); });
+  if (!hits.length) { $('#list').innerHTML = '<p class="empty">No bathing water matches “' + esc($('#q').value.trim()) + '”. Search by bathing water name, river, lake or council area (e.g. Cornwall).</p>'; return; }
   let html = '';
   for (const k of ['river', 'lake', 'estuary', 'coast']) {
     const g = hits.filter(s => s.kind === k); if (!g.length) continue;
@@ -34,6 +34,7 @@ function renderProof() {
     '</b> upstream overflows that do, which spilled for <b>' + fmt(h.missed_hours_2025) + ' hours</b> in 2025.';
 }
 $('#q').addEventListener('input', renderList);
+$('#q').addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const a = $('#list a'); if (a) location.hash = a.getAttribute('href'); });
 
 /* ---------- map ---------- */
 let map = null, mapReady = null, popup = null;
@@ -175,7 +176,7 @@ function liveText(o) {
   if (o.live === 1) return 'spilling';
   if (o.live === 0) return 'no';
   if (o.live === -1) return 'offline';
-  return '–';
+  return 'no feed';
 }
 function since(ms) {
   if (!ms) return '';
@@ -194,7 +195,7 @@ function renderFacts(d) {
   if (!s.on_network) {
     h += '<p class="big">No mapped river flows into this bathing water.</p><p class="line muted">There is nothing to follow upstream. Below: overflows within 5 km, for reference only; they may not drain here.</p>';
   } else {
-    const where = s.kind === 'coast' ? 'drain here through rivers reaching the sea within 3 km (looking ' + capkm + ' km up them), or straight into the sea within 2 km' : s.kind === 'estuary' ? 'drain into this estuary within ' + capkm + ' km of river, or straight into it within 2 km' : 'drain here within ' + capkm + ' km of river';
+    const where = s.kind === 'lake' ? 'drain into this lake within ' + capkm + ' km of river, or straight into it within 2 km' : s.kind === 'coast' ? 'drain here through rivers reaching the sea within 3 km (looking ' + capkm + ' km up them), or straight into the sea within 2 km' : s.kind === 'estuary' ? 'drain into this estuary within ' + capkm + ' km of river, or straight into it within 2 km' : 'drain here within ' + capkm + ' km of river';
     h += '<p class="big"><em>' + main.length + '</em> storm overflow' + (main.length === 1 ? '' : 's') + ' ' + where + '.</p>';
     h += '<p class="line">' + (main.length ? 'Together they spilled for <b>' + fmt(hours) + ' hours</b> in 2025.' : 'None recorded upstream in the 2025 returns.') + '</p>';
     if (main.length) h += '<p class="line ' + (now.length ? 'now' : '') + '">' + (now.length ? (now.length + ' spilling now') : 'None spilling now') + ' <span class="small">· water company feeds, ' + esc(tz) + '</span></p>';
@@ -204,8 +205,8 @@ function renderFacts(d) {
   h += !s.on_network ? '<div class="key"><span><i class="k-no"></i>Overflow within 5 km</span></div>' : '<div class="key"><span><i class="k-river"></i>River upstream</span><span><i class="k-up"></i>Overflow draining here, sized by 2025 hours</span>' + (showCircle ? '<span><i class="k-no"></i>In the circle, not draining here</span>' : '') + '</div>';
   if (s.on_network && (s.kind === 'river' || s.kind === 'lake')) {
     h += '<div class="circle"><p>A 5 km circle, the usual way to ask “what\'s near my swim spot”, would flag <b>' + circ.length + '</b> overflow' + (circ.length === 1 ? '' : 's') + ' here. ' +
-      (nc ? '<b>' + nc + '</b> sit on rivers that can\'t flow here' + (um ? ' and ' + um + ' on streams the river map doesn\'t hold' : '') + '. ' : um ? um + ' sit on streams the river map doesn\'t hold. ' : '') +
-      (missed ? 'It misses <b>' + missed + '</b> upstream ones that do.' : 'It misses none of the upstream ones at this distance.') + '</p>' +
+      (nc ? '<b>' + nc + '</b> ' + (nc === 1 ? 'sits on a river that can\'t' : 'sit on rivers that can\'t') + ' flow here' + (um ? ' and ' + um + ' on streams the river map doesn\'t hold' : '') + '. ' : um ? um + (um === 1 ? ' sits on a stream' : ' sit on streams') + ' the river map doesn\'t hold. ' : '') +
+      (missed ? 'It misses <b>' + missed + '</b> upstream ' + (missed === 1 ? 'one that does.' : 'ones that do.') : 'It misses none of the upstream ones at this distance.') + '</p>' +
       '<button class="toggle" type="button" id="tc" aria-pressed="' + showCircle + '">' + (showCircle ? 'Hide the circle' : 'Show the circle on the map') + '</button></div>';
   }
   const rows = d.overflows.filter(o => o.role === 'upstream' || o.role === 'direct' || ((showCircle || !s.on_network) && o.in_circle));
@@ -254,6 +255,8 @@ function renderHow() {
     '</tbody></table></div><p class="small">The river graph finds ' + fmt(h.graph_upstream) + ' overflows upstream within ' + NUM.upstream_cap_m / 1000 + ' km of river, which spilled for ' + fmt(h.graph_upstream_hours_2025) + ' hours in 2025. Measured ' + esc(NUM.measured_at) + (NUM.commit ? ' on commit ' + esc(NUM.commit) : '') + '.</p>' +
     '<h3>A check against the water companies</h3><p>In their 2025 returns, companies list some overflows as linked to a bathing water. For these sites they list ' + c.listed + '. The river graph places ' + c.upstream + ' of them upstream of the site; ' + c.downstream_or_other_river + ' sit downstream or on another river, and ' + c.not_on_mapped_rivers_or_far + ' on streams the river map doesn\'t hold.</p>' +
     '<h3>Limits</h3><ul><li>An overflow is attached to a river only if it lies within 250 m of one. Overflows on small unmapped streams can\'t be traced and are shown as such.</li>' +
+    '<li>OS Open Rivers has breaks: some links are drawn against the flow and some rivers stop short of the next link. Before building the graph, a link is reversed where two links of the same river meet head to head and it then reaches the sea, and a dead end is joined to a sea-reaching link within 150 m.</li>' +
+    '<li>A lake site is placed on the nearest point of the lake\'s centreline. Overflows straight into the same lake within 2 km also count, because a lake mixes.</li>' +
     '<li>Distance along the river is a proxy for impact. Dilution, rainfall and travel time are not modelled.</li>' +
     '<li>Coast and estuaries are tidal: water moves both ways, so those pages list what drains in nearby rather than what is upstream.</li>' +
     '<li>Live status comes from each company\'s public feed and is as current as they are. Some monitors report offline.</li></ul>' +

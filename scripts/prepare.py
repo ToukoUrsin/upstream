@@ -28,30 +28,102 @@ links = []
 for fid, g, lid, fd, length, form, name, alt, s, e in c.execute('select fid, geometry, id, flow_direction, length, form, watercourse_name, watercourse_name_alternative, start_node, end_node from watercourse_link'):
     geom = gpkg_geom(g)
     if fd == 'in opposite direction': s, e = e, s; geom = geom.reverse()
+    if name and alt and name.startswith('Afon '): name = alt   # English name for rivers that cross into England (Afon Hafren -> River Severn)
     links.append(dict(i=len(links), id=lid, s=s, e=e, len=length or geom.length, form=form, name=name or alt or '', geom=geom))
 outlets = {nid for nid, cat in c.execute("select id, hydro_node_category from hydro_node") if cat == 'outlet'}
-by_start = collections.defaultdict(list)
-for L in links: by_start[L['s']].append(L['i'])
-flows = [(L['i'], j) for L in links for j in by_start.get(L['e'], []) if j != L['i']]
+# ---------- network repair ----------
+# OS Open Rivers has breaks: links digitised against the flow (two links of one river ending at a node, none leaving it)
+# and small gaps where a river's last link stops short of the next one. Unrepaired, everything above a break looks cut off
+# from the water below it. Two conservative fixes, repeated until nothing changes:
+# 1) at a node where 2+ links end and none start, reverse the one link that shares its name with another link ending
+#    there and whose far end joins a route to the sea (the shortest such route);
+# 2) join a dead end (no outflow, not an outlet) to the start of the nearest link within REPAIR_GAP_M that reaches the sea.
+import heapq
+REPAIR_GAP_M = 150
+bridges = []
+def sea_routes():
+    bs = collections.defaultdict(list)
+    for L in links: bs[L['s']].append(L['i'])
+    dn = collections.defaultdict(list); ug = collections.defaultdict(list)
+    for L in links:
+        for j in bs.get(L['e'], []):
+            if j != L['i']: dn[L['i']].append(j); ug[j].append(L['i'])
+    for a, b in bridges: dn[a].append(b); ug[b].append(a)
+    ds = [math.inf] * len(links); pq = []
+    for L in links:
+        if L['e'] in outlets: ds[L['i']] = 0.0; pq.append((0.0, L['i']))
+    heapq.heapify(pq)
+    while pq:
+        d, i = heapq.heappop(pq)
+        if d > ds[i]: continue
+        for a in ug[i]:
+            nd = d + links[i]['len']
+            if nd < ds[a]: ds[a] = nd; heapq.heappush(pq, (nd, a))
+    return ds, bs, dn
+ds, bs, dn = sea_routes()
+no_route_before, n_rev = sum(x == math.inf for x in ds), 0
+for _ in range(5):
+    be = collections.defaultdict(list)
+    for L in links: be[L['e']].append(L['i'])
+    rev = 0
+    for N, js in be.items():
+        if N in outlets or bs.get(N) or len(js) < 2: continue
+        best = None
+        for j in js:
+            if not any(k != j and links[k]['name'] and links[k]['name'] == links[j]['name'] for k in js): continue
+            outs = [k for k in bs.get(links[j]['s'], []) if k != j and ds[k] < math.inf]
+            if not outs: continue
+            d = min(ds[k] + links[k]['len'] for k in outs)
+            if best is None or d < best[0]: best = (d, j)
+        if best:
+            L = links[best[1]]; L['s'], L['e'] = L['e'], L['s']; L['geom'] = L['geom'].reverse(); rev += 1
+    ds, bs, dn = sea_routes()
+    starts = [(i, Point(links[i]['geom'].coords[0])) for i in range(len(links)) if ds[i] < math.inf]
+    stree = STRtree([p for _, p in starts]); br = 0
+    for L in links:
+        i = L['i']
+        if ds[i] < math.inf or dn[i] or L['e'] in outlets: continue
+        p = Point(L['geom'].coords[-1])
+        cand = [(starts[int(k)][1].distance(p), starts[int(k)][0]) for k in stree.query(p.buffer(REPAIR_GAP_M))]
+        cand = [c for c in cand if c[0] <= REPAIR_GAP_M and c[1] != i]
+        if cand: bridges.append((i, min(cand)[1])); br += 1
+    ds, bs, dn = sea_routes(); n_rev += rev
+    if not rev and not br: break
+print('repair: reversed', n_rev, 'bridged', len(bridges), 'links with no route to the sea', no_route_before, '->', sum(x == math.inf for x in ds), file=sys.stderr)
+json.dump(dict(reversed=n_rev, bridged=len(bridges), gap_m=REPAIR_GAP_M, no_route_before=no_route_before, no_route_after=sum(x == math.inf for x in ds)),
+          open(os.path.join(OUT, 'repair.json'), 'w'))
+by_start = bs
+flows = [(L['i'], j) for L in links for j in by_start.get(L['e'], []) if j != L['i']] + bridges
 print('reaches', len(links), 'flows_to', len(flows), file=sys.stderr)
 # distance from the downstream end of each reach to the sea/outlet, following the shortest downstream route
 down = collections.defaultdict(list)
 for a, b in flows: down[a].append(b)
-import heapq
 up = collections.defaultdict(list)
 for a, b in flows: up[b].append(a)
-d_out = [math.inf] * len(links)
-pq = []
-for L in links:
-    if not down[L['i']]:  # reach with no downstream reach: an outlet or the end of the network
-        d_out[L['i']] = 0.0; pq.append((0.0, L['i']))
-heapq.heapify(pq)
-while pq:
-    d, i = heapq.heappop(pq)
-    if d > d_out[i]: continue
-    for a in up[i]:
-        nd = d + links[i]['len']
-        if nd < d_out[a]: d_out[a] = nd; heapq.heappush(pq, (nd, a))
+def dist_from(seeds):
+    d = [math.inf] * len(links); pq = [(0.0, i) for i in seeds]
+    for _, i in pq: d[i] = 0.0
+    heapq.heapify(pq)
+    while pq:
+        dd, i = heapq.heappop(pq)
+        if dd > d[i]: continue
+        for a in up[i]:
+            nd = dd + links[i]['len']
+            if nd < d[a]: d[a] = nd; heapq.heappush(pq, (nd, a))
+    return d
+# d_out: the longest route from a reach's downstream end to the end of the network. Longest (not shortest) keeps it
+# rising along every FLOWS_TO edge, so u.d_out - r.d_out is a safe river distance even where a side channel ends early
+# at an inland dead end. Loops (digitising errors) are cut where a depth-first walk meets them.
+n = len(links); d_out = [0.0] * n; state = bytearray(n)
+for root in range(n):
+    if state[root]: continue
+    state[root] = 1; stack = [(root, iter(down[root]))]
+    while stack:
+        u, it = stack[-1]; nx = next(it, None)
+        if nx is None:
+            d_out[u] = max((links[s]['len'] + d_out[s] for s in down[u] if state[s] == 2), default=0.0); state[u] = 2; stack.pop()
+        elif state[nx] == 0:
+            state[nx] = 1; stack.append((nx, iter(down[nx])))
 # reach geometry: simplified, WGS84, for the map
 reach_rows = []
 for L in links:
@@ -150,12 +222,18 @@ def upstream_count(i, cap=25000):
             if nd <= cap and nd < seen.get(a, math.inf): seen[a] = nd; heapq.heappush(pq, (nd, a))
     return len(seen)
 
+def district_of(b):
+    d = b.get('district')
+    if isinstance(d, list): d = d[0] if d else None
+    if isinstance(d, dict): return v(d.get('name')) or v(d.get('label'))
+    return v(d)
+
 STOP = {'river', 'the', 'at', 'in', 'above', 'below', 'and', 'meadow', 'beach', 'park', 'mill', 'stream', 'lake', 'water', 'country'}
 def snap_bathing(x, y, kind, name):
     """River: the main channel of the named river near the sampling point (largest upstream network among
     name-matching reaches within SNAP_BATHING_M), else the nearest reach.
-    Lake: the nearest 'lake' centreline within SNAP_WIDE_M, followed downstream to the lake's outlet, so
-    everything that drains into the lake counts. Estuary: nearest reach within SNAP_WIDE_M (tidal)."""
+    Lake: the nearest 'lake' centreline within SNAP_WIDE_M, at the point nearest the sampling point; outfalls straight
+    into the same lake nearby are added at query time (LAKE_DIRECT). Estuary: nearest reach within SNAP_WIDE_M (tidal)."""
     p = Point(x, y)
     maxd = SNAP_BATHING_M if kind == 'river' else SNAP_WIDE_M
     cands = [(links[int(i)]['geom'].distance(p), int(i)) for i in tree.query(p.buffer(maxd))]
@@ -164,12 +242,10 @@ def snap_bathing(x, y, kind, name):
     if kind == 'lake':
         lk = sorted(c for c in cands if links[c[1]]['form'] == 'lake')
         if not lk: return None, None
-        i = lk[0][1]; steps = 0
-        while steps < 500:
-            nxt = [j for j in down[i] if links[j]['form'] == 'lake']
-            if not nxt: break
-            i = nxt[0]; steps += 1
-        return i, dict(snap_m=round(lk[0][0], 1), along=1.0, lake_outlet=True)
+        # OS Open Rivers draws each inflow across the lake to its main line: prefer the main line (largest upstream
+        # network) among lake centrelines within 800 m of the nearest one
+        d, i = max((c for c in lk if c[0] <= lk[0][0] + 800), key=lambda c: (upstream_count(c[1]), -c[0]))
+        return i, dict(snap_m=round(d, 1), along=round(links[i]['geom'].project(p, normalized=True), 3))
     if kind == 'river':
         toks = [t for t in re.findall(r"[a-z]+", name.lower()) if t not in STOP and len(t) > 2]
         named = [c for c in cands if links[c[1]]['name'] and any(t in links[c[1]]['name'].lower() for t in toks)]
@@ -198,7 +274,7 @@ for b in json.load(open(os.path.join(RAW, 'bathing_waters.json'))):
     lca = b.get('latestComplianceAssessment') or {}
     cc = lca.get('complianceClassification') if isinstance(lca, dict) else None
     if cc: cls = v(cc.get('name')) if isinstance(cc, dict) else v(cc)
-    row = dict(id=b.get('eubwidNotation'), name=v(b.get('name')), kind=kind, classification=cls, district=v((b.get('district') or [{}])[0].get('label') if isinstance(b.get('district'), list) and b['district'] and isinstance(b['district'][0], dict) else None),
+    row = dict(id=b.get('eubwidNotation'), name=v(b.get('name')), kind=kind, classification=cls, district=district_of(b),
                x=round(x), y=round(y), lon=round(lon, 5), lat=round(lat, 5))
     if kind == 'coast':
         idx = mtree.query(Point(x, y).buffer(COAST_MOUTH_M))

@@ -65,7 +65,8 @@ def _site_payload(sid, cap):
         up = store.upstream(site, cap) if (site['reach'] is not None or site['mouths']) else {}
         circle = store.circle(site, 5000)
         up_any = store.upstream(site, 1e9) if site['reach'] is not None else {}
-        direct = store.direct(site, 2000) if site['kind'] in ('coast', 'estuary') else {}
+        if site['kind'] in ('coast', 'estuary'): direct = store.direct(site, 2000)
+        else: direct = {u: m for u, m in store.lake_direct(site).items() if u not in up}; up_any.update(direct)
         listed = store.listed(site)
         lines = store.lines(site, cap) if (site['reach'] is not None or site['mouths']) else []
         ids = set(up) | set(circle) | set(direct) | listed

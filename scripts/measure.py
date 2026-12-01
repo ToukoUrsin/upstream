@@ -20,8 +20,9 @@ inland = [x for x in sites if x['kind'] in ('river', 'lake') and x['reach'] is n
 per_site, agg = [], {r: dict(circle=0, upstream=0, not_connected=0, unmapped=0, missed=0, missed_hours=0) for r in RADII}
 graph_total, graph_hours, listed_tot, listed_up, listed_circle_not_up, listed_unmapped = 0, 0, 0, 0, 0, 0
 for x in inland:
-    up = s.upstream(x, CAP)
-    up_any = s.upstream(x, 1e9)
+    lake = s.lake_direct(x)   # lakes: outfalls straight into the same lake within 2 km count as reaching the site
+    up = {**lake, **s.upstream(x, CAP)}
+    up_any = {**lake, **s.upstream(x, 1e9)}
     graph_total += len(up); graph_hours += hours(up)
     row = dict(id=x['id'], name=x['name'], kind=x['kind'], upstream=len(up), upstream_hours=hours(up))
     for R in RADII:
