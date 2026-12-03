@@ -3,20 +3,21 @@ import functools, math
 import relate
 import walk
 
-# the river walk itself is in walk.py (one hop per statement); these are the statements around it
+# the river walk itself is in walk.py (one statement over the MAIN/SIDE tree); these are the statements around it
 SITE = '''
 MATCH (b:BathingWater {id: $id})
 OPTIONAL MATCH (b)-[s:SAMPLED_AT]->(r:Reach)
 OPTIONAL MATCH (b)-[:NEAR_MOUTH]->(m:Reach)
 RETURN b.id AS id, b.kind AS kind, r.i AS reach, s.along AS along, collect(m.i) AS mouths
 '''
-# lake sites: a lake mixes, so the stretch of lake within 2 km of the sampling point counts, with all that flows into it
+# lake sites: a lake mixes, so the whole lake counts (every lake reach joined to the site's along MAIN), with all that
+# flows into it. MAIN is a tree, so this undirected path pattern has one path per reach.
 LAKE_STARTS = '''
-MATCH (b:BathingWater {id: $id})
-MATCH (r:Reach {form: 'lake'}) WHERE point.distance(r.loc, b.loc) <= $r
-RETURN r.i AS i
+MATCH (r:Reach {i: $i})
+MATCH (r)((:Reach {form: 'lake'})-[:MAIN]-(:Reach {form: 'lake'}))*(l:Reach)
+RETURN DISTINCT l.i AS i
 '''
-LINES = 'UNWIND $ids AS i MATCH (u:Reach {i: i}) RETURN u.i AS i, u.line AS line'
+LINES = 'UNWIND $ids AS i MATCH (u:Reach {i: i}) RETURN u.i AS i, u.line AS line, u.ctry AS ctry, u.len AS len'
 CIRCLE = '''
 MATCH (b:BathingWater {id: $id})
 MATCH (o:Overflow) WHERE point.distance(o.loc, b.loc) <= $r
@@ -52,7 +53,7 @@ RETURN o.uid AS uid, o.site AS site, o.company AS company, o.receiving AS receiv
 '''
 NEAR_REACHES = '''
 MATCH (r:Reach) WHERE point.distance(r.loc, point({longitude: $lon, latitude: $lat})) <= $r
-RETURN r.i AS i, r.name AS name, r.form AS form, r.line AS line, r.d_out AS d_out
+RETURN r.i AS i, r.name AS name, r.form AS form, r.line AS line, r.d_out AS d_out, r.up_km AS up_km, r.ctry AS ctry, r.root AS root
 '''
 
 
@@ -73,16 +74,16 @@ def decode_polyline(s):
 
 
 def nearest_on_line(pts, lon, lat):
-    """(metres to the line, fraction along it) on a local flat projection: fine at these distances."""
+    """(metres to the line, fraction along it, (lon, lat) of the nearest point) on a local flat projection."""
     kx = 111320 * math.cos(math.radians(lat)); ky = 110540
     P = [((x - lon) * kx, (y - lat) * ky) for x, y in pts]
     seg = [math.hypot(P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]) for k in range(len(P) - 1)]
-    total = sum(seg) or 1; best = (1e18, 0); acc = 0
+    total = sum(seg) or 1; best = (1e18, 0, pts[0]); acc = 0
     for k, L in enumerate(seg):
         (ax, ay), (bx, by) = P[k], P[k + 1]
         t = 0 if L == 0 else max(0, min(1, -(ax * (bx - ax) + ay * (by - ay)) / (L * L)))
         d = math.hypot(ax + t * (bx - ax), ay + t * (by - ay))
-        if d < best[0]: best = (d, (acc + t * L) / total)
+        if d < best[0]: best = (d, (acc + t * L) / total, (lon + (ax + t * (bx - ax)) / kx, lat + (ay + t * (by - ay)) / ky))
         acc += L
     return best
 
@@ -102,13 +103,13 @@ class Store:
         return rows[0] if rows else None
 
     def starts(self, sid):
-        """Where the walk starts for a site: its own reach (rivers), the lake within 2 km (lakes), river mouths (coast)."""
+        """Where the walk starts for a site: its own reach (rivers), the whole lake (lakes), river mouths (coast)."""
         s = self.site(sid)
         if s is None: return [], None, None
         if s['reach'] is not None:
             st = [s['reach']]
             if s['kind'] == 'lake':   # the whole stretch of lake counts, not only what is above the sampling point
-                st += [r['i'] for r in self.q(LAKE_STARTS, id=sid, r=2000.0) if r['i'] != s['reach']]
+                st += [r['i'] for r in self.q(LAKE_STARTS, i=s['reach']) if r['i'] != s['reach']]
                 return st, s['reach'], None
             return st, s['reach'], s['along']
         return list(s['mouths'] or []), None, None
@@ -121,9 +122,13 @@ class Store:
     def upstream(self, site, cap):
         return self.walk(site['id'], cap)[0]
 
-    @functools.lru_cache(maxsize=1024)
-    def upstream_any(self, sid):
-        return self.walk(sid, 1e9)[0]
+    def far(self, sid, uids, cap=200000):
+        """Which of these overflows drain to the site from further up than the walk looked (up to 200 km)."""
+        st, reach, along = self.starts(sid)
+        return walk.upstream_of(self.q, uids, st, cap, reach, along)
+
+    def far_point(self, reach, along, uids, cap=200000):
+        return walk.upstream_of(self.q, uids, [reach], cap, reach, along)
 
     def circle(self, site, radius):
         return {r['uid']: r for r in self.q(CIRCLE, id=site['id'], r=float(radius))}
@@ -144,14 +149,23 @@ class Store:
         return self.q(LINES, ids=list(reach_ids))
 
     def snap_point(self, lon, lat, radius=600.0):
-        """The river reach nearest a clicked point, and how far along it the point sits."""
-        best = None
+        """The river reach nearest a clicked point, how far along it the point sits, and up to two bigger rivers nearby
+        (a tap beside a side stream or ditch usually means the main river)."""
+        cands = []
         for r in self.q(NEAR_REACHES, lon=float(lon), lat=float(lat), r=float(radius) + 3000):
-            d, along = nearest_on_line(decode_polyline(r['line']), lon, lat)
-            if d <= radius and (best is None or d < best[0]): best = (d, along, r)
-        if best is None: return None
-        d, along, r = best
-        return dict(i=r['i'], name=r['name'], form=r['form'], along=round(along, 3), snap_m=round(d))
+            d, along, p = nearest_on_line(decode_polyline(r['line']), lon, lat)
+            if d <= radius: cands.append((d, along, p, r))
+        if not cands: return None
+        cands.sort(key=lambda c: c[0])
+        d, along, p, r = cands[0]
+        alts, seen = [], {(r['name'], r['root'])}
+        for d2, a2, p2, r2 in sorted(cands[1:], key=lambda c: -(c[3]['up_km'] or 0)):
+            key = (r2['name'], r2['root'])
+            if key in seen or (r2['up_km'] or 0) < max(20, 5 * (r['up_km'] or 0)): continue
+            seen.add(key)
+            alts.append(dict(name=r2['name'], snap_m=round(d2), up_km=r2['up_km'], lon=round(p2[0], 5), lat=round(p2[1], 5)))
+            if len(alts) == 2: break
+        return dict(i=r['i'], name=r['name'], form=r['form'], along=round(along, 3), snap_m=round(d), up_km=r['up_km'], ctry=r['ctry'], alts=alts)
 
     def walk_point(self, reach, along, cap):
         return walk.overflows_upstream(self.q, [reach], cap, reach, along)

@@ -67,3 +67,7 @@ def bathing():
     return get(url)['result']['items']
 cached('bathing_waters.json', bathing)
 print('ok')
+
+# 5. Country boundaries (ONS Countries December 2023, ultra generalised; Open Government Licence). The overflow data is England's.
+CTRY = 'https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/Countries_December_2023_Boundaries_UK_BUC/FeatureServer/0/query?where=1%3D1&outFields=CTRY23NM&outSR=4326&f=geojson'
+cached('countries.geojson', lambda: get(CTRY))

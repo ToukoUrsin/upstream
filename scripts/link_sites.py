@@ -11,6 +11,7 @@ ROOT = os.path.join(os.path.dirname(__file__), '..')
 CAP = 25000
 s = Store(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'store', 'upstream.rl'), read_only=False)
 t0 = time.time(); rows = []
+s.q('MATCH ()-[d:DRAINS_TO]->() DELETE d')
 for x in s.sites():
     up = s.upstream(x, CAP)
     rows += [dict(uid=u, id=x['id'], m=float(m), d=False) for u, m in up.items()]

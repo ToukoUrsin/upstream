@@ -48,28 +48,38 @@ def feed():
     return r[0] if r else None
 
 
-def rows_for(st, ids, up, circle, direct, listed, up_any, on_network):
+def rows_for(st, ids, up, circle, direct, listed, far, on_network):
     info = {r['uid']: r for r in st.overflows(ids)}
     out = []
     for u in ids:
         if u not in info: continue
         r = dict(info[u])
         r['river_m'] = up.get(u); r['in_circle'] = u in circle; r['circle_m'] = circle[u]['m'] if u in circle else None
-        r['listed'] = u in listed; r['direct'] = u in direct
+        r['listed'] = u in listed; r['direct'] = u in direct; r['far_m'] = far.get(u)
         on_river = r['river'] is not None
         if u in up: r['role'] = 'upstream'
         elif u in direct: r['role'] = 'direct'
         elif not on_river: r['role'] = 'unmapped'
-        elif on_network and u in up_any: r['role'] = 'upstream_far'
+        elif on_network and u in far: r['role'] = 'upstream_far'
         elif on_network: r['role'] = 'not_connected'
         else: r['role'] = 'other'
         out.append(r)
-    out.sort(key=lambda r: (r['river_m'] if r['river_m'] is not None else 1e12, r['circle_m'] or 0))
+    out.sort(key=lambda r: (r['river_m'] if r['river_m'] is not None else 1e12, r['far_m'] or 1e12, r['circle_m'] or 0))
     return out
 
 
 def walk_info(st, n0, base, t0):
-    return dict(statements=st.n - n0, reaches=len(base), ms=round((time.perf_counter() - t0) * 1000), hop=walk.HOP.strip())
+    return dict(statements=st.n - n0, reaches=len(base), ms=round((time.perf_counter() - t0) * 1000), cypher=walk.UP.strip())
+
+
+NAMES = {'W': 'Wales', 'S': 'Scotland', 'N': 'Northern Ireland'}
+
+
+def outside(lines):
+    """River walked outside England, where the overflow data (EA returns, English companies' feeds) has nothing."""
+    o = [l for l in lines if l['ctry'] not in ('E', None)]
+    if not o: return None
+    return dict(km=round(sum(l['len'] or 0 for l in o) / 1000, 1), countries=sorted({NAMES[l['ctry']] for l in o}))
 
 
 def _site(sid, cap):
@@ -79,16 +89,17 @@ def _site(sid, cap):
     up, base = st.walk(sid, cap)
     w = walk_info(st, n0, base, t0)
     on_network = site['reach'] is not None or site['mouths'] > 0
-    up_any = st.upstream_any(sid) if on_network else {}
     direct = st.direct(site, 2000) if site['kind'] in ('coast', 'estuary') else {}
     direct = {u: m for u, m in direct.items() if u not in up}
     circle, listed = st.circle(site, 5000), st.listed(site)
-    rows = rows_for(st, set(up) | set(circle) | set(direct) | listed, up, circle, direct, listed, up_any, on_network)
+    far = st.far(sid, [u for u in set(circle) | listed if u not in up and u not in direct]) if on_network else {}
+    rows = rows_for(st, set(up) | set(circle) | set(direct) | listed, up, circle, direct, listed, far, on_network)
+    lines = st.lines(base)
     # the company says these drain here, the river map says they cannot: a break in the map, or a wrong list
     broken = [r['uid'] for r in rows if r['listed'] and r['role'] == 'not_connected']
     return dict(site=dict(id=site['id'], name=site['name'], kind=site['kind'], classification=site['classification'], district=site['district'],
                           lon=site['lon'], lat=site['lat'], river=site['river'], on_network=on_network),
-                cap=cap, overflows=rows, lines=[[l['i'], l['line']] for l in st.lines(base)], walk=w,
+                cap=cap, overflows=rows, lines=[[l['i'], l['line']] for l in lines], walk=w, outside=outside(lines),
                 broken=broken, feed=feed(), query_ms=round((time.perf_counter() - t0) * 1000))
 
 
@@ -103,10 +114,12 @@ def _point(lat, lon, cap):
                     query_ms=round((time.perf_counter() - t0) * 1000))
     up, base = st.walk_point(snap['i'], snap['along'], cap)
     w = walk_info(st, n0, base, t0)
-    up_any = st.walk_point(snap['i'], snap['along'], 1e9)[0]
-    rows = rows_for(st, set(up) | set(circle), up, circle, {}, set(), up_any, True)
-    return dict(point=dict(lat=lat, lon=lon, river=snap['name'], form=snap['form'], snap_m=snap['snap_m'], reach=snap['i']),
-                cap=cap, overflows=rows, lines=[[l['i'], l['line']] for l in st.lines(base)], walk=w, broken=[], feed=feed(),
+    far = st.far_point(snap['i'], snap['along'], [u for u in circle if u not in up])
+    rows = rows_for(st, set(up) | set(circle), up, circle, {}, set(), far, True)
+    lines = st.lines(base)
+    return dict(point=dict(lat=lat, lon=lon, river=snap['name'], form=snap['form'], snap_m=snap['snap_m'], reach=snap['i'],
+                           country=NAMES.get(snap['ctry'], 'England'), alts=snap['alts']),
+                cap=cap, overflows=rows, lines=[[l['i'], l['line']] for l in lines], walk=w, outside=outside(lines), broken=[], feed=feed(),
                 query_ms=round((time.perf_counter() - t0) * 1000))
 
 
@@ -117,8 +130,13 @@ RETURN b.id AS id, sum(CASE WHEN o.status = 1 THEN 1 ELSE 0 END) AS spilling, su
 '''
 
 
+MEMORY = '''MATCH (x:Question) WITH count(x) AS questions
+OPTIONAL MATCH (f:FeedRun) RETURN questions, count(f) AS feed_runs, min(f.at) AS first_feed'''
+
+
 def _now():
-    return dict(sites=S['store'].q(NOW), feed=feed(), cypher=NOW.strip())
+    m = S['store'].q(MEMORY)[0]
+    return dict(sites=S['store'].q(NOW), feed=feed(), cypher=NOW.strip(), memory=dict(m, booted=BOOTED))
 
 
 # ---- tools the question box's agent can call (each runs on the db thread) ----
@@ -134,6 +152,7 @@ def compact(d, km):
     head = d.get('site') or d.get('point')
     return dict(place=head.get('name') or head.get('river'), river=head.get('river'), km=km,
                 overflows_upstream=len(up), hours_2025=round(sum(r['hours'] or 0 for r in up)),
+                live_unknown=sum(1 for r in up if r['status'] is None), outside_england_km=(d.get('outside') or {}).get('km', 0),
                 spilling_now=[dict(site=r['site'], company=r['company'], river_km=round((r['river_m'] or 0) / 1000, 1), since_ms=r['status_since']) for r in up if r['status'] == 1],
                 monitors_offline=sum(1 for r in up if r['status'] == -1),
                 nearest=[dict(site=r['site'], company=r['company'], river_km=round((r['river_m'] or 0) / 1000, 1), hours_2025=r['hours'], spills_2025=r['spills'], now=st(r['status'])) for r in up[:12]],
@@ -172,7 +191,8 @@ WITH x OPTIONAL MATCH (b:BathingWater {id: $site})
 FOREACH (_ IN CASE WHEN b IS NULL THEN [] ELSE [1] END | CREATE (x)-[:ABOUT]->(b))'''
 RECALL = '''MATCH (x:Question {key: $key, ctx: $ctx}) RETURN x.answer AS answer, x.model AS model, x.at AS at, x.steps AS steps
 ORDER BY x.at DESC LIMIT 1'''
-FRESH_S = 15 * 60          # an answer about live status is reused for 15 minutes
+LIVE_Q = re.compile(r'\b(now|right now|currently|current|today|tonight|live|at the moment|spilling|is it safe)\b', re.I)
+BOOTED = time.time()
 hits = collections.defaultdict(list)
 
 
@@ -180,7 +200,7 @@ def limited(ip):
     now = time.time()
     h = hits[ip] = [t for t in hits[ip] if now - t < 600]
     g = hits['*'] = [t for t in hits['*'] if now - t < 3600]
-    if len(h) >= 8 or len(g) >= 120: return True
+    if len(h) >= 20 or len(g) >= 120: return True
     h.append(now); g.append(now); return False
 
 
@@ -196,7 +216,9 @@ def ask(body, ip):
     key = re.sub(r'[^a-z0-9 ]', '', text.lower())
     ctxk = site or ('%.4f,%.4f' % (ctx['lat'], ctx['lon']) if 'lat' in ctx else '')
     mem = on_db(lambda: S['store'].q(RECALL, key=key, ctx=ctxk))
-    if mem and time.time() - mem[0]['at'] < FRESH_S:
+    # a stored answer is reused for good, unless it is about live status and the feeds have been read since it was given
+    f = on_db(feed)
+    if mem and (not LIVE_Q.search(text) or mem[0]['at'] >= ((f or {}).get('at') or 0)):
         return 200, dict(mem[0], steps=json.loads(mem[0]['steps']), source='memory')
     if limited(ip):
         if mem: return 200, dict(mem[0], steps=json.loads(mem[0]['steps']), source='memory-stale')

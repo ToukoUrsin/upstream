@@ -19,7 +19,8 @@ a:hover{text-decoration-thickness:2px}
 [hidden]{display:none!important}
 
 /* layout: one map, one sheet */
-#app{display:grid;grid-template-rows:46dvh auto;min-height:100dvh}
+#app{display:grid;grid-template-rows:46dvh auto;grid-template-columns:minmax(0,1fr);min-height:100dvh}
+#app>*{min-width:0}
 .map{position:sticky;top:0;z-index:1;height:46dvh;background:var(--wash);border-bottom:1px solid var(--rule2)}
 .sheet{background:var(--linen);padding:16px var(--pad) 72px;max-width:720px;width:100%;position:relative;z-index:2}
 body.reading .map,body.reading .sheet{display:none}
@@ -27,7 +28,9 @@ body.reading .map,body.reading .sheet{display:none}
 .mast{padding:4px 0 14px;border-bottom:1px solid var(--rule2)}
 .word{font:400 clamp(40px,10vw,64px)/1 var(--serif);letter-spacing:-.02em;margin:0 0 10px}
 .lede{font:400 clamp(18px,4.4vw,22px)/1.35 var(--serif);margin:0;max-width:34ch}
-.nowline{margin:14px 0 2px;font-size:15px;min-height:1.5em}
+.nowline{margin:16px 0 4px;font:400 17px/1.4 var(--sans);min-height:1.4em;max-width:40ch}
+.nowline b{font-weight:700}
+.nowcap{margin:0 0 8px;font-size:13px;line-height:1.45;color:var(--sepia);max-width:52ch}
 .nowline .dot{margin-right:8px}
 .hint{margin:0 0 4px;font-size:14px;color:var(--sepia)}
 .proof{margin:26px 0 4px;max-width:60ch;color:var(--ink);padding-top:18px;border-top:1px solid var(--rule2)}
@@ -99,7 +102,8 @@ pre{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(-
 .ask button[type=submit]{font:500 15px var(--sans);background:var(--prussian);color:var(--paper);border:0;border-radius:10px;padding:0 16px;cursor:pointer;min-height:44px}
 .ask button[disabled]{opacity:.6;cursor:default}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chips button{font:400 13.5px/1.25 var(--sans);text-align:left;color:var(--prussian);background:var(--paper);border:1px solid var(--rule);border-radius:999px;padding:8px 12px;cursor:pointer;min-height:36px}
+.chips button{font:400 13px/1.2 var(--sans);white-space:nowrap;color:var(--prussian);background:var(--paper);border:1px solid var(--rule);border-radius:999px;padding:8px 12px;cursor:pointer;min-height:36px}
+.chips button:hover{border-color:var(--prussian)}
 .answer{margin:14px 0 0;padding:14px;background:var(--paper);border:1px solid var(--rule);border-radius:10px}
 .answer p{margin:0 0 8px;font:400 17px/1.45 var(--serif)}
 .answer p.small{font:400 13px/1.45 var(--sans);color:var(--sepia)}
@@ -109,18 +113,43 @@ pre{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(-
 .answer pre{margin:4px 0 0;font-size:12px;white-space:pre-wrap}
 .warn{margin:14px 0 0;padding:12px 14px;background:#F6E7DF;border-left:3px solid var(--carmine);border-radius:6px;font-size:14px;max-width:60ch}
 
+/* live status of a place, as numbers */
+.stats{display:flex;flex-wrap:wrap;gap:8px 26px;margin:14px 0 4px}
+.stats div{display:flex;flex-direction:column}
+.stats b{font:400 26px/1.1 var(--serif)}
+.stats span{font:600 11.5px/1.3 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--sepia)}
+.stats .now b,.stats .now span{color:var(--carmine)}
+.more{margin:10px 0 0}
+/* map legend and the place pin */
+.mapkey{display:flex;flex-direction:column;gap:4px;background:rgba(251,248,241,.92);border-radius:8px;padding:8px 10px;font:12px/1.3 var(--sans);color:var(--ink);box-shadow:0 1px 4px rgba(42,38,32,.15)}
+.mapkey i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:-1px}
+.mapkey .k-sp{background:var(--carmine);border:1.5px solid var(--paper)} .mapkey .k-bw{background:var(--paper);border:1.5px solid var(--prussian)}
+body:not([data-view=home]) .mapkey{display:none}
+.pin{display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.pin span{font:600 12px/1 var(--sans);color:var(--paper);background:var(--ink);padding:5px 8px;border-radius:6px;white-space:nowrap}
+.pin span:empty{display:none}
+.pin::after{content:'';width:12px;height:12px;border-radius:50%;background:var(--ink);border:2px solid var(--paper);margin-top:4px}
 /* how */
-#how{grid-column:1/-1}
+#how{grid-column:1/-1;min-width:0}
 #how .read{max-width:680px;margin:0 auto;padding:calc(var(--pad) + env(safe-area-inset-top)) var(--pad) 72px}
 #how p,#how li{max-width:65ch}
 #how h3{font:400 22px/1.25 var(--serif);margin:30px 0 8px}
 #how table td,#how table th{text-align:right;white-space:nowrap}
-#how .tw{overflow-x:auto}
+#how .tw{overflow-x:auto;max-width:100%}
+#how table{font-size:13.5px}
 
 @media (min-width:980px){
   #app{grid-template-rows:none;grid-template-columns:minmax(0,1fr) 480px;height:100dvh}
   .map{height:100dvh;border-bottom:0;border-right:1px solid var(--rule2)}
   .sheet{overflow:auto;height:100dvh;padding-top:24px}
   body.reading #app{display:block;height:auto}
+}
+@media (max-width:480px){
+  #facts thead{display:none}
+  #facts tr{display:grid;grid-template-columns:1fr auto auto;column-gap:14px;border-bottom:1px solid var(--rule);padding:10px 2px}
+  #facts td{border:0;padding:0;align-self:baseline}
+  #facts td:first-child{grid-column:1/-1;margin-bottom:4px;font-size:15px}
+  #facts td:nth-child(2){text-align:left}
+  .mapkey{font-size:11px;padding:6px 8px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

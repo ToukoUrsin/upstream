@@ -7,12 +7,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'server'))
 os.environ.setdefault('STORE_RW', os.path.join(os.path.dirname(__file__), '..', 'store', 'upstream.rl'))
 import app
 
-HOME = ['Which swim spots have an overflow spilling upstream right now?',
-        'Which water company had the most spill hours upstream of bathing waters in 2025?', 'What drains into Windermere?']
-SITE = ['Is anything spilling upstream right now?', 'Which overflow upstream spilled the most in 2025?', 'Who runs the overflows upstream?']
+HOME = ['Which swim spots are spilling now?', 'Which company spilled most in 2025?', 'What drains into Windermere?']   # the app's chips
+SITE = ['Is anything spilling upstream now?', 'Which overflow spilled most in 2025?', 'Who runs the overflows upstream?']
 SITES = sys.argv[1:] or ['ukj1402-11946', 'uke4100-08901', 'ukd1203-45700', 'uki2203-11942', 'ukh1201-09801', 'ukj1403-11947', 'ukd1230-45775']
 
 app.db.submit(app.open_store).result()
+app.on_db(lambda st: st.q('MATCH (q:Question) DETACH DELETE q'), app.S['store'])   # answers from an older store are not kept
 # answer from the current live status, as the server would
 import json, live
 m = json.load(open(os.path.join(app.HERE, 'live_map.json')))

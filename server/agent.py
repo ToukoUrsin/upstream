@@ -20,7 +20,11 @@ SYSTEM = """You answer questions from swimmers, rowers and paddlers in England a
 that drain into a river, lake or bathing water. You can only know what the tools return; never guess numbers.
 
 The data is a Relate graph database (Cypher):
-(:Reach {i, name, form, len, d_out})-[:FLOWS_TO]->(:Reach)   stretches of river from OS Open Rivers, following the water
+(:Reach {i, name, form, len, d_out, up_km, ctry})-[:FLOWS_TO]->(:Reach)   stretches of river from OS Open Rivers, following
+   the water. d_out: metres along the river to the sea. up_km: km of river above. ctry: E, W (Wales) or S (Scotland).
+(:Reach)-[:MAIN]->(:Reach)   a spanning tree of FLOWS_TO (each reach's link on its longest route to the sea); every other
+   link is (:Reach)-[:SIDE]->(:Reach). A quantified path pattern is allowed over MAIN only, and must bound d_out, e.g.
+   MATCH (r:Reach {i: $i})(()<-[:MAIN]-(x:Reach) WHERE x.d_out - r.d_out <= 25000)*(u:Reach) RETURN count(u)
 (:Overflow {uid, site, company, receiving, spills, hours, status, status_since, last_end})-[:SPILLS_INTO {along}]->(:Reach)
    hours/spills: 2025 annual return. status: 1 spilling now, 0 not spilling, -1 monitor offline, null no live feed.
    status_since and last_end are epoch milliseconds.
@@ -35,15 +39,21 @@ How to work:
 - Questions about one place (the one the user is looking at, or one they name) are answered with upstream (a bathing
   water id) or upstream_at (a place or postcode, through find_place). Its result already ranks the overflows by 2025
   hours (most_hours) and by distance (nearest). Never answer a question about one place from a query that is not
-  filtered to that place. Never write variable-length patterns yourself.
+  filtered to that place.
 - "Spilled the most" means the most hours, unless the question asks for the number of spills; give both.
 - Use find to turn a name into a bathing water id. Use read_cypher for questions across England (counts, rankings,
   companies). DRAINS_TO reaches 25 km up the river, so say "within 25 km of river" when you use it. For example, swim
   spots with an overflow spilling upstream right now:
   MATCH (o:Overflow {status: 1})-[:DRAINS_TO]->(b:BathingWater)
   RETURN b.name AS swim_spot, count(DISTINCT o) AS spilling ORDER BY spilling DESC LIMIT 30
+  and for how many there are: MATCH (o:Overflow {status: 1})-[:DRAINS_TO]->(b:BathingWater) RETURN count(DISTINCT b)
+- At most 30 rows come back from read_cypher, so the number of rows is never a total: count totals with count().
 - One overflow can drain to several bathing waters: when you sum or count overflows across DRAINS_TO, use
   WITH DISTINCT o first, or you count it once per bathing water.
+- Live status: "none spilling" only when every overflow has status 0. Say how many have a monitor offline (-1) or no
+  live feed (null, live_unknown); for those, nobody knows.
+- The overflow data is England's only. If the river above a place runs through Wales or Scotland (outside_england_km
+  above 0, or ctry W or S), say that overflows there are not in the data.
 - Answer in at most 3 short sentences of plain English, with the numbers from the tools. Give distances along the river.
   Round hours to whole numbers. Plain text only: no markdown, no asterisks, no lists.
 - If asked whether it is safe to swim: say the data shows sewage spills only, not water tests, rainfall or dilution,
@@ -59,7 +69,7 @@ TOOLS = [
      'parameters': {'type': 'object', 'properties': {'bathing_water_id': {'type': 'string'}, 'km': {'type': 'number'}}, 'required': ['bathing_water_id']}},
     {'name': 'upstream_at', 'description': 'Walk upstream from the river nearest a point (within 600 m): every storm overflow that drains there within km of river.',
      'parameters': {'type': 'object', 'properties': {'lat': {'type': 'number'}, 'lon': {'type': 'number'}, 'km': {'type': 'number'}}, 'required': ['lat', 'lon']}},
-    {'name': 'read_cypher', 'description': 'Run one read-only Cypher statement on the graph (no writes, no variable-length patterns). At most 30 rows come back.',
+    {'name': 'read_cypher', 'description': 'Run one read-only Cypher statement on the graph (no writes; quantified path patterns only over MAIN). At most 30 rows come back; 3 s time limit.',
      'parameters': {'type': 'object', 'properties': {'statement': {'type': 'string'}, 'parameters': {'type': 'object'}}, 'required': ['statement']}},
     {'name': 'get_schema', 'description': 'Node labels, their properties, and relationship types in the graph.',
      'parameters': {'type': 'object', 'properties': {}}},
@@ -67,6 +77,7 @@ TOOLS = [
 
 WRITES = re.compile(r'\b(CREATE|MERGE|SET|DELETE|DETACH|REMOVE|DROP|LOAD|FOREACH|IN\s+TRANSACTIONS)\b', re.I)
 VARLEN = re.compile(r'\[[^\]]*\*[^\]]*\]|\)\s*\{\s*\d*\s*,?\s*\d*\s*\}|\)\s*[+*]|shortestPath|SHORTEST', re.I)
+UNTYPED = re.compile(r'-\[\s*\w*\s*(\{[^}]*\})?\s*\]-|<?--|-->?\s*\(|\)\s*<?--', re.I)
 CALLS = re.compile(r'\bCALL\b(?!\s+db\.(labels|relationshipTypes|propertyKeys|schema\.|index\.fulltext\.queryNodes))', re.I)
 
 
@@ -74,7 +85,9 @@ def guard(statement):
     """The same policy Relate's MCP read_cypher applies (reads only), plus no unbounded walks: the store sits in a
     512 MB machine and a path pattern over a braided river can enumerate millions of paths."""
     if WRITES.search(statement): return 'Only reads are allowed here.'
-    if VARLEN.search(statement): return 'Variable-length patterns are not allowed here: use the upstream tool to walk a river.'
+    if VARLEN.search(statement) and (re.search(r'FLOWS_TO|SIDE|shortestPath|SHORTEST', statement, re.I) or UNTYPED.search(statement)):
+        return ('Variable-length patterns are allowed only over MAIN (a tree, so one path per reach), with a d_out bound: '
+                'over FLOWS_TO a braided river has millions of paths. Or use the upstream tool to walk a river.')
     if CALLS.search(statement): return 'Only db.labels, db.relationshipTypes, db.propertyKeys, db.schema.* and full-text search can be called.'
     return None
 

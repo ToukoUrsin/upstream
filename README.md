@@ -4,7 +4,7 @@ What drains into your swim spot? Upstream traces every storm overflow upstream o
 
 **Live:** https://hk-relate.fly.dev · **Video:** VIDEO_URL
 
-**The number** (from [`numbers.json`](numbers.json), measured by [`scripts/measure.py`](scripts/measure.py) on the committed store): the usual way to ask what's near a swim spot is a circle. Around England's 36 river and lake bathing waters, a 5 km circle flags 406 storm overflows, and **252 of them (62%) sit downstream or on another river**, where their sewage can't reach the swim spot; 85 more are on streams the river map doesn't hold. Following the river instead finds 231 overflows that can, within 25 km of river (67,663 spill hours in 2025). As a check, the water companies' own 2025 returns link 61 overflows to these sites; the graph places 52 of them upstream.
+**The number** (from [`numbers.json`](numbers.json), measured by [`scripts/measure.py`](scripts/measure.py) on the committed store): the usual way to ask what's near a swim spot is a circle. Around the 36 of England's 38 river and lake bathing waters that sit on the river map, 5 km circles flag 371 different storm overflows, and **232 of them (63%) sit downstream or on another river**, where their sewage can't reach any of the swim spots they are near; 68 more are on streams the river map doesn't hold. Following the river instead finds 214 overflows that drain into these swim spots within 25 km of river (54,422 spill hours in 2025). As a check, the water companies' own 2025 returns link 61 overflows to these sites; the graph places 52 of them upstream (48 within 25 km).
 
 ## Use case
 
@@ -27,7 +27,9 @@ Outside the app, the same file is an MCP server: [`docs/mcp-session.md`](docs/mc
 **What the graph models:**
 
 ```
-(:Reach {i, name, form, len, d_out, sea, loc: point, line})-[:FLOWS_TO]->(:Reach)    95,732 river stretches, 97,299 edges, following the water
+(:Reach {i, name, form, len, d_out, up_km, root, ctry, loc: point, line})              95,732 river stretches (ctry: E, W or S)
+      -[:FLOWS_TO]->(:Reach)                                                         98,615 links following the water (1,316 side-channel repairs)
+      -[:MAIN]->(:Reach)  |  -[:SIDE]->(:Reach)                                      the same links split into a spanning tree (94,930) and the rest (3,437)
 (:Overflow {uid, site, company, receiving, spills, hours, edm_pct, loc,              14,302 overflows (2025 returns), 10,037 placed on a river
             status, status_since, last_end, checked})                               live status: 1 spilling, 0 not, -1 monitor offline
       -[:SPILLS_INTO {snap_m, along}]->(:Reach)
@@ -43,16 +45,30 @@ POINT INDEX on Reach.loc, Overflow.loc, BathingWater.loc · FULLTEXT INDEX names
 
 `d_out` is the longest route along the river from the end of each reach to the end of the network (the sea, for most rivers). It rises along every FLOWS_TO edge, so a difference in `d_out` is a distance along the river.
 
-**The walk, and what it taught us about path patterns.** The first version walked upstream with one quantified path pattern, `(r)(()<-[:FLOWS_TO]-(x) WHERE x.d_out - r.d_out <= $cap){0,400}(u)`. That is correct, but it enumerates every path to every reach, and a braided river has a lot of them: after we repaired the river map's side channels, the Thames above Oxford splits and rejoins dozens of times. The 25 km walk from Wolvercote ran past 6 GB and was killed; `ANY SHORTEST` took 4.2 s and 1.15 GB for 50 km from Wallingford, and the unbounded walk ran out of memory. A river walk needs each reach once, not each path, so [`server/walk.py`](server/walk.py) runs one hop per statement and keeps every reach the first time it sees it:
+**The walk, and what it taught us about path patterns.** The first version walked upstream with one quantified path pattern over FLOWS_TO, `(r)(()<-[:FLOWS_TO]-(x) WHERE x.d_out - r.d_out <= $cap){0,400}(u)`. It is correct, but it enumerates every path to every reach, and a braided river has a lot of them: the Thames above Oxford splits and rejoins dozens of times. `ANY SHORTEST` took 4.2 s and 1.15 GB for 50 km from Wallingford, and the unbounded walk ran out of memory. A river walk needs each reach once, not each path.
+
+So the build gives the graph a spanning tree ([`scripts/link_tree.py`](scripts/link_tree.py)): each reach's `MAIN` link is the one on its longest route to the sea, and every other FLOWS_TO link (side channels, braids) is `SIDE`. On a tree a path pattern has exactly one path to each reach above, so it cannot blow up. The walk ([`server/walk.py`](server/walk.py)) is one Cypher statement: walk the tree, take in the side channels it passed, walk the tree above each of them once, and repeat, keeping every reach once:
 
 ```cypher
-UNWIND $frontier AS i
-MATCH (:Reach {i: i})<-[:FLOWS_TO]-(x:Reach)
-WHERE x.d_out - $base <= $cap
-RETURN DISTINCT x.i AS i
+UNWIND $starts AS s
+MATCH (r:Reach {i: s})
+MATCH (r)(()<-[:MAIN]-(x:Reach) WHERE x.d_out - r.d_out <= $cap)*(u:Reach)
+WITH r, collect(u) AS seen
+OPTIONAL MATCH (y:Reach)<-[:SIDE]-(z:Reach) WHERE y IN seen AND NOT z IN seen AND z.d_out - r.d_out <= $cap
+WITH r, seen, collect(DISTINCT z) AS zs
+UNWIND (CASE WHEN zs = [] THEN [null] ELSE zs END) AS z
+OPTIONAL MATCH (z)(()<-[:MAIN]-(x:Reach) WHERE x.d_out - r.d_out <= $cap)*(u:Reach)
+WITH r, seen, collect(DISTINCT u) AS more
+WITH r, seen + [m IN more WHERE NOT m IN seen] AS seen
+// ...the side-channel stage four times in all, then
+UNWIND seen AS u
+OPTIONAL MATCH (u)-[:FLOWS_TO]->(p:Reach)
+RETURN u.i AS i, u.d_out AS d_out, collect(DISTINCT p.i) AS down
 ```
 
-A 50 km walk is now 40 to 70 of these small statements and takes 12 to 30 ms on a river (measured on Wallingford, Wolvercote, Ham, Ilkley and Cambridge); walking the whole Thames above Kingston, 5,956 reaches, takes 0.17 s. The server, writes included, peaked at 275 MB in local tests. Every page shows how many statements and reaches its walk took. The question box's `read_cypher` refuses variable-length patterns for the same reason, and has a 3 s statement timeout.
+[`scripts/check_walk.py`](scripts/check_walk.py) compares it with an exact walk that follows every FLOWS_TO link, one hop per statement, from every bathing water on the river map and 600 random reaches ([`docs/walk-check.json`](docs/walk-check.json)): the same reaches for all 970 starts at 25 km and at 50 km. The statement takes 7.5 ms on average at 25 km (worst 48 ms) and 8.3 ms at 50 km (worst 54 ms). The hop-by-hop walk is about as fast (4 to 5 ms over about 20 statements); we keep the single statement because it is one piece of Cypher that each page shows under "The Cypher behind this page". Whether an overflow further away drains to a site at all is the same walk run down the tree, up to 200 km. The check script peaked at 371 MB. The question box's `read_cypher` refuses variable-length patterns over FLOWS_TO, SIDE or untyped links (over MAIN they can't blow up) and has a 3 s statement timeout.
+
+A lake mixes, so a lake site starts from every reach of the lake: a path pattern over MAIN finds the lake's reaches, the walk starts from the lowest of them, and each reach's distance is counted from the nearest lake reach it flows into.
 
 ## Setup and run
 
@@ -86,8 +102,10 @@ pip install shapely pyproj
 python scripts/fetch.py          # OS Open Rivers, EA overflow returns 2025, live company feeds, EA bathing waters -> data/raw/
 python scripts/prepare.py        # river network, flow repairs, snapping -> data/build/*.json
 python scripts/build_store.py    # -> store/upstream.rl
+python scripts/link_tree.py      # side-channel repairs, MAIN/SIDE spanning tree, river size, country
 python scripts/link_sites.py     # walk every bathing water, write DRAINS_TO
-python scripts/export_web.py     # site list and live-feed id map for the app
+python scripts/check_walk.py     # one-statement walk vs the exact hop-by-hop walk -> docs/walk-check.json
+python scripts/export_web.py     # site list, river names and live-feed id map for the app
 python scripts/measure.py        # -> numbers.json
 python scripts/seed_questions.py # optional, needs an LLM key: store answers to the suggested questions
 ```
@@ -96,7 +114,7 @@ python scripts/seed_questions.py # optional, needs an LLM key: store answers to 
 
 - `store/upstream.rl`: the Relate store (single file, committed): the river graph, the live status as of the build, and the stored questions. Everything the app, the agent and `measure.py` query.
 - `server/live_map.json`: live-feed monitor id to annual-return overflow id (matched within 75 m by `prepare.py`).
-- `web/sites.json`, `web/numbers.json`: small static copies so the first screen renders before any query.
+- `web/sites.json`, `web/numbers.json`, `web/rivers.json`: small static copies so the first screen and river search work before any query.
 - `data/` (not committed): raw downloads and intermediate tables, rebuilt by the scripts above.
 
 All data is real and public:
@@ -105,6 +123,7 @@ All data is real and public:
 - Overflows and 2025 spill hours: Environment Agency [Event Duration Monitoring annual returns](https://environment.data.gov.uk/dataset/21e15f12-0df8-4bfc-b763-45226c16a8ac), Open Government Licence.
 - Live status: the storm overflow activity feeds of the nine English water and sewerage companies (published through the National Storm Overflow Hub).
 - Bathing waters: Environment Agency [bathing water data](https://environment.data.gov.uk/bwq/), Open Government Licence.
+- Country boundaries: ONS [Countries (December 2023) Boundaries UK BUC](https://geoportal.statistics.gov.uk/), Open Government Licence.
 - Places and postcodes: [postcodes.io](https://postcodes.io) (Ordnance Survey and ONS open data).
 
 Nothing is synthetic or simulated.
@@ -118,13 +137,14 @@ browser (static HTML/CSS/JS, MapLibre + OpenFreeMap tiles) <-> server/app.py (Py
                                                                  ^ company feeds every 10 min (live.py)     ^ question box agent (agent.py) <-> LLM
 ```
 
-Deployed on Fly.io (one shared-cpu machine, 512 MB, stops when idle). The static shell is served before the store finishes opening; a woken machine shows the status from its last check until it has read the feeds again, and the page says how old it is.
+Deployed on Fly.io (one shared-cpu machine, 512 MB, stops when idle). The static shell is served before the store finishes opening; a woken machine shows the status from its last check until it has read the feeds again, and the page says how old it is. A stopped machine starts again from the published store, so live writes and questions asked since it woke are lost when it sleeps; the stored answers to the suggested questions ship with the store.
 
 ## Limits
 
-- OS Open Rivers has breaks. `prepare.py` reverses links drawn against the flow where that lets them reach the sea (227), joins dead ends to the river they stop short of (3,993) and false "outlets" inland (593), and joins side channels that leave a river back to it (3,286). Links with no route to the sea drop from 12,245 to 3,086; the rest are mostly ponds, drains and fragments, still walked upstream but possibly missing water that arrives through a break. Where a company lists an overflow for a site that the map can't connect, the page says so.
+- OS Open Rivers has breaks. `prepare.py` reverses links drawn against the flow where that lets them reach the sea (227), joins dead ends to the river they stop short of (3,993) and false "outlets" inland (593), and joins side channels that leave a river back to it (3,286); `link_tree.py` joins 1,316 more that start within 75 m of a much bigger river and rejoin it (the Castle Mill Stream through Oxford starts 60 m from the Thames). Links with no route to the sea drop from 12,245 to 3,086; the rest are mostly ponds, drains and fragments, still walked upstream but possibly missing water that arrives through a break. Where a company lists an overflow for a site that the map can't connect, the page says so.
 - An overflow is placed on a river only within 250 m of one; overflows on small unmapped streams are shown as unmapped, not guessed.
-- A lake site counts the stretch of lake within 2 km of its sampling point and everything flowing into it, because a lake mixes.
+- A lake site counts the whole lake and everything flowing into it, because a lake mixes.
+- The overflow data is England's. Where the river above runs through Wales or Scotland (the Wye, the Dee, the Severn, the Tweed), the page says how many km of it are outside England and that overflows there are not counted.
 - Distance along the river stands in for impact. Dilution, rainfall and travel time are not modelled, and this is not a water test.
 - Coast and estuaries are tidal, so their pages list what drains in nearby rather than "upstream".
 - Live status is as current as each company's feed; offline monitors are counted separately, not as "not spilling". 2025 hours are the companies' returns to the EA.
