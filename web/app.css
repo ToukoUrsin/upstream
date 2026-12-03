@@ -49,7 +49,7 @@ body.reading .map,body.reading .sheet{display:none}
 .empty{color:var(--sepia);padding:18px 0}
 
 /* site */
-.back{display:inline-block;font-size:15px;margin:2px 0 12px}
+.back{display:inline-block;font-size:15px;margin:0 0 4px;padding:12px 0}
 .back::before{content:'';display:inline-block;width:7px;height:7px;border-left:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-right:8px;vertical-align:1px}
 .name{font:400 clamp(28px,7vw,40px)/1.1 var(--serif);letter-spacing:-.01em;margin:0 0 6px;text-wrap:balance}
 .meta{margin:0 0 18px;color:var(--sepia);font-size:15px}
@@ -79,8 +79,8 @@ tr[data-uid]{cursor:pointer}
 tr.spill td:last-child{color:var(--carmine);font-weight:600}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--carmine);margin-right:6px;vertical-align:1px}
 details{margin:26px 0 0;border-top:1px solid var(--rule2);padding-top:14px}
-summary{cursor:pointer;color:var(--prussian);font-size:15px}
-pre{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:12px;overflow:auto;white-space:pre}
+summary{cursor:pointer;color:var(--prussian);font-size:15px;padding:10px 0}
+pre{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .src{margin-top:26px;font-size:13px;color:var(--sepia);max-width:65ch}
 .note{margin:14px 0 0;padding:12px 14px;background:var(--paper);border-radius:10px;font-size:14px;max-width:60ch}
 .retry{font:500 15px var(--sans);background:var(--prussian);color:var(--paper);border:0;border-radius:999px;padding:10px 16px;cursor:pointer}
@@ -161,19 +161,22 @@ body:not([data-view=home]) .mapkey{display:none}
 #results li.out{display:flex;justify-content:space-between;gap:12px;padding:10px 0;color:var(--sepia);font-size:14px}
 #facts td:last-child{white-space:nowrap}
 @media (max-width:480px){ #how table{font-size:12px} #how .tw{background:linear-gradient(to left,rgba(42,38,32,.12),transparent 18px) right/18px 100% no-repeat local, linear-gradient(to left,rgba(42,38,32,.12),transparent 18px) right/18px 100% no-repeat scroll} }
-.list details.grp summary{cursor:pointer;list-style:none}
+.list details.grp summary{cursor:pointer;list-style:none;padding:0}
 .list details.grp summary::-webkit-details-marker{display:none}
 .list details.grp summary h3{display:inline-block}
 .list details.grp summary h3::after{content:" ▸";color:var(--sepia)}
 .list details.grp[open] summary h3::after{content:" ▾"}
 @media (max-width:480px){ #how table th{white-space:normal;vertical-align:bottom} }
 
-.gv svg{display:block;width:100%;max-width:400px;height:auto;font:11px/1 'Public Sans',system-ui,sans-serif;fill:#2A2620}
-.gv text.h{font-family:ui-monospace,Menlo,monospace;font-size:10.5px;fill:#6B5E4B}
-.gv text.k{font-size:10px;fill:#6B5E4B}
-.gv text.n{font-weight:600;fill:#1E4D78}
-.gv .e{fill:none;stroke:#B9AE98;stroke-width:1}
-.gv rect.o{fill:#FBF8F1;stroke:#6B5E4B;stroke-width:1}
-.gv rect.o.sp{stroke:#A8231C;stroke-width:2;fill:#F6E3DF}
-.gv circle.c{fill:#6B5E4B}
-.gv circle.b{fill:#1E4D78}
+/* the graph behind a page: the FLOWS_TO paths as a tree, the water at the top */
+.tree ul{list-style:none;margin:0;padding:0}
+.tree ul ul{margin-left:5px;padding-left:12px;border-left:1.5px solid var(--rule2)}
+.tree li{position:relative;padding:3px 0;font-size:14px;line-height:1.35}
+.tree ul ul>li::before{content:'';position:absolute;left:-12px;top:13px;width:8px;border-top:1.5px solid var(--rule2)}
+.tree .wn{font:400 17px/1.3 var(--serif);color:var(--prussian)}
+.tree .rn{color:var(--prussian);font-weight:500}
+.tree .k{font-size:12px;color:var(--sepia);font-weight:400}
+.tree li.o .on::before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;border:1.5px solid var(--sepia);margin-right:6px;vertical-align:0}
+.tree li.o.sp .on{color:var(--carmine);font-weight:600} .tree li.o.sp .on::before{background:var(--carmine);border-color:var(--carmine)}
+.tree code,.gv code{font:12px ui-monospace,Menlo,monospace;color:var(--ink)}
+.tree details{margin-top:12px;padding-top:6px}

@@ -2,29 +2,29 @@
  "tests": 1064,
  "by_cap": {
   "25000": {
-   "starts": 970,
-   "identical": 970,
-   "reaches_exact": 43417,
+   "starts": 969,
+   "identical": 969,
+   "reaches_exact": 43411,
    "reaches_missing": 0,
    "reaches_extra": 0,
-   "ms_one_statement": 8.7,
-   "ms_by_hops": 4.6,
+   "ms_one_statement": 7.0,
+   "ms_by_hops": 3.9,
    "hop_statements": 19.1,
-   "worst_ms": 51,
+   "worst_ms": 45,
    "differ": []
   },
   "50000": {
-   "starts": 970,
-   "identical": 970,
-   "reaches_exact": 76520,
+   "starts": 969,
+   "identical": 969,
+   "reaches_exact": 76514,
    "reaches_missing": 0,
    "reaches_extra": 0,
-   "ms_one_statement": 10.4,
-   "ms_by_hops": 6.0,
+   "ms_one_statement": 8.5,
+   "ms_by_hops": 4.9,
    "hop_statements": 22.7,
-   "worst_ms": 61,
+   "worst_ms": 58,
    "differ": []
   }
  },
- "peak_rss_mb": 386
+ "peak_rss_mb": 364
 }

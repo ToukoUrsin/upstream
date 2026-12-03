@@ -4,6 +4,7 @@
 GET  /api/site/<id>?cap=m          every overflow upstream of a bathing water (river walk), the 5 km circle, live status
 GET  /api/point?lat=&lon=&cap=m    the same for any point on a river (the reach nearest the point, within 600 m)
 GET  /api/snap?lat=&lon=          the biggest river near a place (a town's centre), for "trace the river nearest"
+GET  /api/paths?site=<id>|reach=<i>&uids=a,b   the river path (shortest FLOWS_TO path) from each overflow down to the water
 GET  /api/asked?site=<id>           the questions already answered about a bathing water ((:Question)-[:ABOUT]->)
 GET  /api/now                       bathing waters with an overflow spilling upstream right now (one-hop DRAINS_TO query)
 POST /api/ask {q, site|lat,lon}     the question box: a tool-using agent over the graph (server/agent.py), with similar
@@ -249,11 +250,23 @@ WITH x OPTIONAL MATCH (b:BathingWater {id: $site})
 FOREACH (_ IN CASE WHEN b IS NULL THEN [] ELSE [1] END | CREATE (x)-[:ABOUT]->(b))'''
 # similar questions already answered in the same place (full-text over Question.text), and the questions asked about one
 # bathing water
+# Only questions the agent answered with the graph (it called a tool) are offered, and only plain questions: visitors'
+# text is shown to other visitors, so anything that looks like instructions, code or a link is left out.
 RELATED = '''CALL db.index.fulltext.queryNodes('questions', $q) YIELD node, score
-WITH node, score WHERE score >= 1.0 AND node.ctx = $ctx AND node.key <> $key
-WITH node.text AS text, max(score) AS s RETURN text ORDER BY s DESC LIMIT 3'''
-ASKED = '''MATCH (x:Question)-[:ABOUT]->(:BathingWater {id: $id}) WITH x.text AS text, max(x.at) AS at
-RETURN text, at ORDER BY at DESC LIMIT 5'''
+WITH node, score WHERE score >= 0.5 AND node.ctx = $ctx AND node.key <> $key AND node.steps <> '[]'
+WITH node.text AS text, max(score) AS s RETURN text ORDER BY s DESC LIMIT 10'''
+ASKED = '''MATCH (x:Question)-[:ABOUT]->(:BathingWater {id: $id}) WHERE x.steps <> '[]' WITH x.text AS text, max(x.at) AS at
+RETURN text, at ORDER BY at DESC LIMIT 20'''
+STOPW = set('a an the of in on at to for from by with and or is are was were be do does did any this that it its there what '
+            'which who how many much me my i you your can will would should whats near'.split())
+NOT_SHOWN = re.compile(r'ignore|instruction|prompt|system|password|token|api.?key|http|www\.|\b(create|delete|merge|detach|drop|set|remove)\b|[<>{}\[\]`$\\]', re.I)
+def showable(t): return 3 <= len(t) <= 140 and not NOT_SHOWN.search(t)
+def content_words(t): return {w[:-1] if len(w) > 3 and w.endswith('s') else w for w in re.findall(r'[a-z0-9]+', t.lower()) if w not in STOPW}
+def similar(a, b):
+    """Share of content words in common (Jaccard): 'Which upstream overflow spilled the most hours in 2025?' and 'Which
+    overflow spilled most in 2025?' share 3 of 5."""
+    A, B = content_words(a), content_words(b)
+    return len(A & B) / len(A | B) if A and B else 0.0
 RECALL = '''MATCH (x:Question {key: $key, ctx: $ctx}) RETURN x.answer AS answer, x.model AS model, x.at AS at, x.steps AS steps
 ORDER BY x.at DESC LIMIT 1'''
 LIVE_Q = re.compile(r'\b(now|right now|currently|current|today|tonight|live|at the moment|spilling|is it safe)\b', re.I)
@@ -283,10 +296,29 @@ def parse_q(body):
     return text, site, ctx, key, ctxk
 
 
+# the river path from each overflow down to the water (the shortest FLOWS_TO path, one statement), drawn as "the graph
+# behind this page"
+PATHS = '''UNWIND $uids AS u
+MATCH (o:Overflow {uid: u})-[:SPILLS_INTO]->(a:Reach)
+MATCH (t:Reach) WHERE t.i IN $starts
+MATCH p = shortestPath((a)-[:FLOWS_TO*0..]->(t))
+RETURN u AS uid, [n IN nodes(p) | {i: n.i, name: n.name, form: n.form, len: n.len}] AS path'''
+
+
+def paths(starts, uids):
+    t0 = time.time()
+    rows = on_db(lambda: S['store'].q(PATHS, uids=uids, starts=starts))
+    best = {}
+    for r in rows:
+        if r['uid'] not in best or len(r['path']) < len(best[r['uid']]): best[r['uid']] = r['path']
+    return {'cypher': PATHS, 'ms': round((time.time() - t0) * 1000), 'paths': [{'uid': u, 'path': best[u]} for u in uids if u in best]}
+
+
 def related(text, key, ctx):
     words = ' '.join(re.findall(r'[A-Za-z0-9]+', text))
-    try: return [r['text'] for r in on_db(lambda: S['store'].q(RELATED, q=words, key=key, ctx=ctx))] if words else []
+    try: rows = on_db(lambda: S['store'].q(RELATED, q=words, key=key, ctx=ctx)) if words else []
     except Exception as e: print('related failed', repr(e)[:200], file=sys.stderr); return []
+    return [r['text'] for r in rows if showable(r['text']) and similar(text, r['text']) >= 0.5][:3]
 
 
 def ask(body, ip):
@@ -395,10 +427,21 @@ class H(BaseHTTPRequestHandler):
                 try: lat, lon = float(qs['lat'][0]), float(qs['lon'][0])
                 except Exception: return self.js(400, {'error': 'Give lat and lon as numbers.'})
                 return self.js(200, on_db(_snap, lat, lon))
+            if path == '/api/paths':
+                uids = [u for u in (qs.get('uids') or [''])[0].split(',') if re.fullmatch(r'[A-Za-z0-9_-]{1,40}', u)][:20]
+                sid = (qs.get('site') or [''])[0]
+                if sid:
+                    if sid not in S['sites']: return self.js(404, {'error': 'no such bathing water'})
+                    starts = on_db(lambda: S['store'].starts(sid))[0]
+                else:
+                    try: starts = [int((qs.get('reach') or [''])[0])]
+                    except ValueError: return self.js(400, {'error': 'Give a site or a reach.'})
+                if not uids or not starts: return self.js(200, {'paths': []})
+                return self.js(200, paths(starts, uids))
             if path == '/api/asked':
                 sid = (qs.get('site') or [''])[0]
                 if sid not in S['sites']: return self.js(404, {'error': 'no such bathing water'})
-                return self.js(200, on_db(lambda: S['store'].q(ASKED, id=sid)))
+                return self.js(200, [r for r in on_db(lambda: S['store'].q(ASKED, id=sid)) if showable(r['text'])][:5])
             return self.js(404, {'error': 'no such endpoint'})
         if path == '/': path = '/index.html'
         f = os.path.normpath(os.path.join(WEB, path.lstrip('/')))

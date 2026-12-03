@@ -6,7 +6,7 @@ Bathing waters: EA designated sites, snapped to a reach (rivers, lakes, estuarie
 import json, os, re, sqlite3, struct, math, sys, collections
 from shapely import wkb
 from shapely.strtree import STRtree
-from shapely.geometry import Point
+from shapely.geometry import LineString, Point
 from pyproj import Transformer
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 RAW = os.path.join(ROOT, 'data', 'raw'); OUT = os.path.join(ROOT, 'data', 'build')
@@ -295,7 +295,7 @@ STOP = {'river', 'the', 'at', 'in', 'above', 'below', 'and', 'meadow', 'beach', 
 def snap_bathing(x, y, kind, name):
     """River: the main channel of the named river near the sampling point (largest upstream network among
     name-matching reaches within SNAP_BATHING_M), else the nearest reach.
-    Lake: the nearest 'lake' centreline within SNAP_WIDE_M, at the point nearest the sampling point; outfalls straight
+    Lake: the nearest 'lake' centreline within SNAP_WIDE_M, at the point nearest the sampling point, unless a named river lies between them; outfalls straight
     into the same lake nearby are added at query time (LAKE_DIRECT). Estuary: nearest reach within SNAP_WIDE_M (tidal)."""
     p = Point(x, y)
     maxd = SNAP_BATHING_M if kind == 'river' else SNAP_WIDE_M
@@ -308,6 +308,11 @@ def snap_bathing(x, y, kind, name):
         # OS Open Rivers draws each inflow across the lake to its main line: prefer the main line (largest upstream
         # network) among lake centrelines within 800 m of the nearest one
         d, i = max((c for c in lk if c[0] <= lk[0][0] + 800), key=lambda c: (upstream_count(c[1]), -c[0]))
+        # a lake line across a named river is another lake (Colwick's West Lake would snap over the Trent to the
+        # Holme Pierrepont regatta lake): leave the site off the river map
+        g = links[i]['geom']; q_ = g.interpolate(g.project(p)); seg = LineString([(x, y), (q_.x, q_.y)])
+        if any(links[int(j)]['name'] and links[int(j)]['form'] != 'lake' and links[int(j)]['geom'].intersects(seg) for j in tree.query(seg)):
+            return None, None
         return i, dict(snap_m=round(d, 1), along=round(links[i]['geom'].project(p, normalized=True), 3))
     if kind == 'river':
         toks = [t for t in re.findall(r"[a-z]+", name.lower()) if t not in STOP and len(t) > 2]

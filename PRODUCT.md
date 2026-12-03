@@ -18,7 +18,7 @@ Wild swimmers, rowers and paddlers in England checking a river or lake bathing s
 Pick an English bathing water and see every storm overflow that drains into it along the real river network, with how long each spilled in 2025 and whether it is spilling right now. Success: in one tap the swimmer knows what is upstream and live.
 
 ## Positioning
-Existing maps draw a circle around the swim spot. Upstream follows the water: a 5 km circle around England's 36 river and lake bathing waters flags 406 overflows, 249 of which can't drain there, and misses 165 upstream ones (numbers.json).
+Existing maps draw a circle around the swim spot. Upstream follows the water: 5 km circles around the 35 of England's river and lake bathing waters on the river map flag 336 overflows, 215 of which sit downstream or on another river, while following the river finds 215 that drain into them within 25 km (numbers.json).
 
 ## Operating Context
 Outdoors, on a phone, often on the riverbank in daylight. Also desktop for campaigners and judges.

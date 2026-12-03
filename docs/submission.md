@@ -2,13 +2,13 @@
 
 **Try it:** https://hk-relate.fly.dev
 
-**The number.** Around England's 36 mapped river and lake bathing waters, 5 km circles flag 371 storm overflows; **232 (63%) sit downstream or on another river** on the river map: by the map, they can't reach the swim spot. Following the river finds 217 that can, within 25 km. Of 61 overflows the companies link to these sites, the graph places 52 upstream.
+**The number.** Around England's 35 mapped river and lake bathing waters, 5 km circles flag 336 storm overflows; **215 (64%) sit downstream or on another river** on the river map, so can't reach the swim spot. Following the river finds 215 that can, within 25 km. Of 61 overflows the companies link to these sites, the graph places 52 upstream.
 
-**How it uses Relate.** One embedded single-file store is:
-- **the river graph**: 95,732 reaches. A FLOWS_TO path pattern ran out of memory on the braided Thames, so a spanning tree (MAIN, SIDE) makes the walk one Cypher statement, checked against an exact walk from 970 starts, ~9 ms each. Pages show their Cypher and draw the answer as a graph.
+**Relate.** One embedded single-file store is:
+- **the river graph**: 95,732 reaches. A FLOWS_TO path pattern ran out of memory on the braided Thames, so a spanning tree (MAIN, SIDE) makes the walk one Cypher statement, checked against an exact walk from 969 starts, ~7 ms each. Pages show their Cypher and draw each overflow's shortestPath to the water.
 - **live state**: every 10 minutes while awake, 9 companies' feed changes are written in one transaction.
-- **an agent's tools and memory**: the question box's agent sees the data only through Cypher (walk, search, own queries). Answers are stored as Question nodes; repeats come back from the graph, similar ones via full-text search. 45/45 test questions right (none in its prompt; own Cypher for 18); no tools: 5; same data as SQL tables: 17.
+- **an agent's tools and memory**: the question box's agent reads the graph only through Cypher (walk, search, own queries) and a place lookup. Answers are stored as Question nodes; repeats come from the graph. 45/45 test questions right (none in its prompt; own Cypher for 18); no tools: 5; SQL tables, no river network: 17.
 
-**Limits.** The river map has gaps; coast sites count rivers reaching the sea within 3 km; river distance stands in for impact; not a water test.
+**Limits.** The river map has gaps; coast sites count rivers reaching the sea within 3 km; lakes count every inflow; river distance stands in for impact; not a water test.
 
-**Tools and AI.** Built by AI agents (Claude) run by Touko Ursin. Relate: embedded Python client, path patterns, transactions, point and full-text indexes, CLI, MCP server (session in repo). Third-party: MapLibre, OpenFreeMap, postcodes.io, Shapely, pyproj; LLM gpt-6-luna. Data: OS, EA, water companies, ONS.
+**Tools and AI.** Built by AI agents (Claude) run by Touko Ursin. Relate: embedded Python client, path patterns, shortestPath, transactions, point and full-text indexes, CLI, MCP server. Third-party: MapLibre, OpenFreeMap, postcodes.io, Shapely, pyproj; LLM gpt-6-luna. Data: OS, EA, water companies, ONS.

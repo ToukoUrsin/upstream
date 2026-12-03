@@ -1,52 +1,52 @@
 {
- "measured_at": "2026-12-03T03:37:01+00:00",
- "commit": "692afda",
+ "measured_at": "2026-12-03T09:48:12+00:00",
+ "commit": null,
  "scope": "England inland bathing waters (rivers and lakes) that sit on the OS Open Rivers network",
- "sites": 36,
+ "sites": 35,
  "inland_sites": 38,
  "upstream_cap_m": 25000,
  "distinct": {
-  "circle_overflows": 371,
-  "circle_cannot_reach": 232,
-  "circle_cannot_reach_pct": 63,
-  "circle_unmapped": 68,
-  "graph_upstream": 217,
-  "graph_upstream_hours_2025": 54703
+  "circle_overflows": 336,
+  "circle_cannot_reach": 215,
+  "circle_cannot_reach_pct": 64,
+  "circle_unmapped": 52,
+  "graph_upstream": 215,
+  "graph_upstream_hours_2025": 54572
  },
  "summed_over_sites": {
   "note": "each site counted on its own, so an overflow near two swim spots counts twice; the distinct figures above are the ones quoted",
   "circle_radius_m": 5000,
-  "circle_overflows": 406,
-  "circle_not_connected": 246,
-  "circle_not_connected_pct": 61,
-  "circle_unmapped": 85,
-  "graph_upstream": 244,
-  "graph_upstream_hours_2025": 75840,
+  "circle_overflows": 371,
+  "circle_not_connected": 229,
+  "circle_not_connected_pct": 62,
+  "circle_unmapped": 69,
+  "graph_upstream": 242,
+  "graph_upstream_hours_2025": 75709,
   "missed_by_circle": 169,
   "missed_hours_2025": 58945
  },
  "baselines": {
   "2000": {
-   "circle": 158,
+   "circle": 148,
    "upstream": 43,
-   "not_connected": 105,
+   "not_connected": 95,
    "unmapped": 10,
-   "missed": 201,
-   "missed_hours": 69242
+   "missed": 199,
+   "missed_hours": 69111
   },
   "5000": {
-   "circle": 406,
-   "upstream": 75,
-   "not_connected": 246,
-   "unmapped": 85,
+   "circle": 371,
+   "upstream": 73,
+   "not_connected": 229,
+   "unmapped": 69,
    "missed": 169,
    "missed_hours": 58945
   },
   "10000": {
-   "circle": 1252,
-   "upstream": 172,
-   "not_connected": 811,
-   "unmapped": 269,
+   "circle": 1165,
+   "upstream": 170,
+   "not_connected": 755,
+   "unmapped": 240,
    "missed": 78,
    "missed_hours": 31605
   }
@@ -59,18 +59,6 @@
   "not_on_mapped_rivers_or_far": 4
  },
  "per_site": [
-  {
-   "id": "ukf1400-09750",
-   "name": "Colwick Country Park (West Lake)",
-   "kind": "lake",
-   "upstream": 2,
-   "upstream_hours": 131,
-   "circle": 35,
-   "circle_not_connected": 17,
-   "circle_unmapped": 16,
-   "missed_by_circle": 0,
-   "missed_hours": 0
-  },
   {
    "id": "ukd1230-45750",
    "name": "Coniston Water, Boating Centre",

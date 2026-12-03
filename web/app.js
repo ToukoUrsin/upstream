@@ -88,6 +88,8 @@ async function places(q) {
       out = (r.result || []).filter(p => p.country === 'England')
         .sort((a, b) => (rank[a.local_type] ?? 5) - (rank[b.local_type] ?? 5) || (a.name_1.toLowerCase() === lt ? 0 : 1) - (b.name_1.toLowerCase() === lt ? 0 : 1))
         .slice(0, 6).map(p => ({name: p.name_1, area: p.district_borough || p.county_unitary || p.region, lat: p.latitude, lon: p.longitude}));
+      // a town in Wales or Scotland is named, with why it has no answer
+      if (!out.some(p => p.name.toLowerCase() === lt)) out = (r.result || []).filter(p => p.country !== 'England' && p.name_1.toLowerCase() === lt).slice(0, 1).map(p => ({name: p.name_1, country: p.country})).concat(out);
     }
   } catch (e) { out = []; }
   if (my === placeReq) PLACES = out;
@@ -109,9 +111,13 @@ function renderResults() {
   let h = '';
   if (hits.length) h += '<h3>Bathing waters</h3><ul>' + hits.map(s => '<li><a href="#/s/' + encodeURIComponent(s.id) + '"><span class="n">' + esc(s.name) + '</span><span class="d">' + esc(s.district || '') + '</span></a></li>').join('') + '</ul>';
   const rv = riverHits(q);
-  if (rv.length) h += '<h3>Rivers</h3><ul>' + rv.map((r, k) => '<li><a href="#/" data-river="' + k + '"><span class="n">' + esc(r[0]) + '</span><span class="d">' + esc([r[1] ? 'ends in ' + r[1] : '', fmt(r[3]) + ' km'].filter(Boolean).join(' · ')) + '</span></a></li>').join('') + '</ul>';
-  if (PLACES.length) h += '<h3>Places</h3><ul>' + PLACES.map(p => p.country && p.country !== 'England' ? '<li class="out"><span class="n">' + esc(p.name) + '</span><span class="d">' + esc(p.country) + ': outside England, where the overflow data stops</span></li>' : '<li><a href="' + ptHash(p.lat, p.lon) + '" data-place="1"><span class="n">' + esc(p.name) + '</span><span class="d">' + esc(p.area || '') + '</span></a></li>').join('') + '</ul>';
-  if (!h) h = '<p class="empty">Nothing matches “' + esc(q) + '” yet. Try a bathing water, river, town or postcode, or tap a river on the map.</p>';
+  let hr = '';
+  if (rv.length) hr += '<h3>Rivers</h3><ul>' + rv.map((r, k) => '<li><a href="#/" data-river="' + k + '"><span class="n">' + esc(r[0]) + '</span><span class="d">' + esc([r[1] ? 'ends in ' + r[1] : '', fmt(r[3]) + ' km'].filter(Boolean).join(' · ')) + '</span></a></li>').join('') + '</ul>';
+  let hp = '';
+  if (PLACES.length) hp += '<h3>Places</h3><ul>' + PLACES.map(p => p.country && p.country !== 'England' ? '<li class="out"><span class="n">' + esc(p.name) + '</span><span class="d">' + esc(p.country) + ': outside England, where the overflow data stops</span></li>' : '<li><a href="' + ptHash(p.lat, p.lon) + '" data-place="1"><span class="n">' + esc(p.name) + '</span><span class="d">' + esc(p.area || '') + '</span></a></li>').join('') + '</ul>';
+  // a town typed in full comes before rivers whose names only start the same way (Bath before River Batherm)
+  h += PLACES.some(p => norm(p.name) === norm(q)) ? hp + hr : hr + hp;
+  if (!h) h = '<p class="empty">Nothing in England matches “' + esc(q) + '” yet. Try a bathing water, river, English town or postcode, or tap a river on the map.</p>';
   $('#results').innerHTML = h;
   $('#results').querySelectorAll('a[data-place]').forEach(a => a.onclick = e => { e.preventDefault(); const [lat, lon] = a.getAttribute('href').slice(4).split(',').map(Number); goPlace(lat, lon, a.querySelector('.n').textContent); });
   $('#results').querySelectorAll('a[data-river]').forEach(a => a.onclick = e => { e.preventDefault(); goRiver(rv[+a.dataset.river]); });
@@ -130,7 +136,11 @@ async function goPlace(lat, lon, label) {
   const at = '#/at/' + [lon - 0.03, lat - 0.018, lon + 0.03, lat + 0.018].map(f4).join(',') + '/' + encodeURIComponent(label) + '/pin';
   $('#hint').hidden = false; $('#hint').textContent = 'Finding the biggest river near ' + label + '…';
   let s = null; try { const r = await fetch('/api/snap?lat=' + lat + '&lon=' + lon); if (r.ok) s = await r.json(); } catch (e) {}
+  if (s && s.snap_m != null) try { sessionStorage.setItem('from', JSON.stringify({h: ptHash(s.lat, s.lon), label, m: s.snap_m})); } catch (e) {}
   location.hash = s && s.snap_m != null ? ptHash(s.lat, s.lon) : at;
+}
+// the place a search snapped from, so its point page says how far the river is from it (not 0 m from the line)
+function FROM() { try { return JSON.parse(sessionStorage.getItem('from') || 'null'); } catch (e) { return null; }
 }
 function goRiver(r) { location.hash = '#/at/' + [r[4], r[5], r[6], r[7]].map(f4).join(',') + '/' + encodeURIComponent(r[0]); }
 function showAt(b, label, withPin) {
@@ -377,7 +387,7 @@ async function openPlace(kind, arg) {
     $('#h-site').textContent = p.river == null ? (p.country && p.country !== 'England' ? 'Outside England' : 'Not on a mapped river') : p.river ? p.river : 'An unnamed stream';
     if (p.river == null && p.country && p.country !== 'England') $('#meta').textContent = 'This point is in ' + p.country + ', outside England. The storm overflow data covers England only.';
     else if (p.river == null) $('#meta').innerHTML = 'Nothing on the river map within 600\u00a0m of the point you chose.' + (p.nearest ? ' The nearest mapped river is <a href="' + ptHash(p.nearest.lat, p.nearest.lon) + '">' + esc(p.nearest.name || 'an unnamed stream') + '</a>, ' + fmt(p.nearest.snap_m) + '\u00a0m away.' : '');
-    else $('#meta').textContent = p.river == null ? '' : 'The point you chose, ' + fmt(p.snap_m) + '\u00a0m from the ' + (p.form === 'lake' ? 'lake' : 'river') + ' line' + (p.country && p.country !== 'England' ? ', in ' + p.country : '');
+    else { const fr = FROM(); $('#meta').textContent = p.river == null ? '' : (fr && location.hash.startsWith(fr.h) ? 'The biggest river near ' + fr.label + ', ' + fmt(fr.m) + '\u00a0m from the place you searched' : 'The point you chose, ' + fmt(p.snap_m) + '\u00a0m from the ' + (p.form === 'lake' ? 'lake' : 'river') + ' line') + (p.country && p.country !== 'England' ? ', in ' + p.country : ''); }
   }
   current = d;
   renderFacts(d);
@@ -423,30 +433,44 @@ function drawMap(d, fit) {
   }
 }
 const rowsShown = d => d.overflows.filter(o => o.role === 'upstream' || o.role === 'direct' || o.listed || ((showCircle || !d.site.on_network) && o.in_circle));
-/* the result as nodes and links: (:Company)-[:OPERATES]->(:Overflow)-[...]->(:BathingWater or :Reach) */
+/* the result as nodes and links: each overflow's (:Overflow)-[:SPILLS_INTO]->(:Reach), then the FLOWS_TO path down to the
+   water, merged into one tree (from /api/paths: one shortestPath statement over the graph) */
 function graphView(d, main, s) {
-  if (!main.length) return '';
-  const os = main.slice().sort((a, b) => (a.river_m == null ? 1e12 : a.river_m) - (b.river_m == null ? 1e12 : b.river_m)), N = 12, shown = os.slice(0, N);
-  const cos = [...new Set(shown.map(o => o.company || 'Unknown company'))];
-  const rh = 26, top = 42, rows = Math.max(shown.length, cos.length * 1.6), W = 400, H = top + rows * rh + 40 + (os.length > N ? 16 : 0);
-  const yO = i => top + (rows - shown.length) * rh / 2 + i * rh + rh / 2, yC = i => top + (rows - cos.length * 1.6) * rh / 2 + (i + 0.5) * rh * 1.6, yS = top + rows * rh / 2;
-  const cut = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
-  const T = (x, y, t, a, cls) => '<text x="' + x + '" y="' + y + '"' + (a ? ' text-anchor="' + a + '"' : '') + (cls ? ' class="' + cls + '"' : '') + '>' + esc(t) + '</text>';
-  const two = t => { t = cut(t, 30); const i = t.length > 13 ? t.lastIndexOf(' ', 16) : -1; return i > 0 ? [t.slice(0, i), t.slice(i + 1)] : [t]; };
-  const rel = !s.point && d.cap === 25000 ? '-[:DRAINS_TO]->(:BathingWater)' : s.point ? 'walk up FLOWS_TO to (:Reach)' : 'walk up FLOWS_TO to (:BathingWater)';
-  let g = T(4, 14, '(:Company)-[:OPERATES]->(:Overflow)', '', 'h') + T(396, 28, rel, 'end', 'h');
-  shown.forEach((o, i) => {
-    const y = yO(i), yc = yC(cos.indexOf(o.company || 'Unknown company'));
-    g += '<path d="M100 ' + yc + ' C110 ' + yc + ' 104 ' + y + ' 116 ' + y + '" class="e"/>';
-    g += '<path d="M274 ' + y + ' C320 ' + y + ' 330 ' + yS + ' 362 ' + yS + '" class="e"/>';
-    g += '<rect x="116" y="' + (y - 10) + '" width="158" height="20" rx="10" class="o' + (o.status === 1 ? ' sp' : '') + '"/>' + T(124, y + 4, cut(o._n || o.site || '', 25));
-  });
-  cos.forEach((c, i) => { const y = yC(i), ls = two(c); g += '<circle cx="96" cy="' + y + '" r="5" class="c"/>'; ls.forEach((l, j) => g += T(86, y + 4 + (j - (ls.length - 1) / 2) * 12, l, 'end')); });
-  g += '<circle cx="372" cy="' + yS + '" r="11" class="b"/>';
-  two(s.name || (s.point ? 'This point' : '')).forEach((l, j) => g += T(396, yS + 28 + j * 13, l, 'end', 'n'));
-  if (os.length > N) g += T(124, H - 6, '+ ' + (os.length - N) + ' more overflows (nearest ' + N + ' shown)', '', 'k');
-  return '<details class="gv" open><summary>The graph behind this page</summary><p class="small">The nodes and links in the Relate graph that give this answer: the water companies, the overflows they run, and the ' + (s.point ? 'river reach at this point' : 'bathing water') + ' they drain to. Spilling now in red.</p>' +
-    '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Graph of ' + os.length + ' overflows, their companies and this water">' + g + '</svg></details>';
+  const os = main.filter(o => o.role === 'upstream' && o.river_m != null).sort((a, b) => a.river_m - b.river_m), N = 12;
+  if (!os.length) return '';
+  const q = (d.point ? 'reach=' + d.point.reach : 'site=' + encodeURIComponent(s.id)) + '&uids=' + os.slice(0, N).map(o => o.uid).join(',');
+  const my = req;
+  fetch('/api/paths?' + q).then(r => r.ok ? r.json() : null).then(p => { if (my === req && p) drawTree(p, os, s, d); }).catch(e => console.error(e));
+  return '<details class="gv" open><summary>The graph behind this page</summary><p class="small">How the water gets here, as nodes and links in the Relate graph: each overflow ' +
+    '<code>-[:SPILLS_INTO]-></code> a river <code>(:Reach)</code>, then <code>-[:FLOWS_TO]-></code> reach by reach down to ' + (s.point ? 'this point' : 'the bathing water') +
+    ' at the top. Each line is a run of reaches (×n: n reaches in a row). ' + (os.length > N ? 'The nearest ' + N + ' of ' + os.length + ' overflows. ' : '') + 'Spilling now in red.</p><div id="gvtree" class="tree muted small">Drawing the river paths…</div></details>';
+}
+function drawTree(p, os, s, d) {
+  const el = $('#gvtree'); if (!el) return;
+  const by = Object.fromEntries(os.map(o => [o.uid, o]));
+  const root = {kids: new Map(), ovs: []};
+  for (const x of p.paths) {
+    let n = root;
+    for (let k = x.path.length - 1; k >= 0; k--) { const r = x.path[k]; if (!n.kids.has(r.i)) n.kids.set(r.i, {r, kids: new Map(), ovs: []}); n = n.kids.get(r.i); }
+    if (by[x.uid]) n.ovs.push(by[x.uid]);
+  }
+  const lab = r => r.name || (r.form === 'lake' ? 'lake' : 'unnamed stream');
+  // a reach with no overflow and one reach above joins it: one line per run of river between overflows and junctions
+  const seg = n => {
+    const parts = []; let len = 0;
+    for (;;) { const nm = lab(n.r), last = parts[parts.length - 1]; if (last && last.name === nm) last.n++; else parts.push({name: nm, n: 1}); len += n.r.len || 0; if (n.ovs.length || n.kids.size !== 1) break; n = [...n.kids.values()][0]; }
+    // an unnamed braid between two runs of the same river is that river
+    for (let k = 1; k < parts.length - 1; k++) if (parts[k].name === 'unnamed stream' && parts[k - 1].name === parts[k + 1].name) { parts[k - 1].n += parts[k].n + parts[k + 1].n; parts.splice(k, 2); k--; }
+    const kids = [...n.kids.values()].map(seg);
+    const near = Math.min(...n.ovs.map(o => o.river_m), ...kids.map(k => k.near));
+    return {parts, len, ovs: n.ovs.sort((a, b) => a.river_m - b.river_m), kids: kids.sort((a, b) => a.near - b.near), near};
+  };
+  const li = g => '<li class="r"><span class="rn">' + g.parts.map(x => esc(x.name) + (x.n > 1 ? ' <span class="k">×' + x.n + '</span>' : '')).join(' ← ') + '</span> <span class="k">' + km(g.len) + '</span>' +
+    (g.ovs.length + g.kids.length ? '<ul>' + g.ovs.map(o => '<li class="o' + (o.status === 1 ? ' sp' : '') + '"><span class="on">' + esc(o._n || o.site || o.uid) + '</span> <span class="k">' + esc(o.company || '') + ' · ' + km(o.river_m) + '</span></li>').join('') + g.kids.map(li).join('') + '</ul>' : '') + '</li>';
+  const top = [...root.kids.values()].map(seg).sort((a, b) => a.near - b.near);
+  el.className = 'tree';
+  el.innerHTML = '<ul><li class="w"><span class="wn">' + esc(d.point ? 'This point on ' + (d.point.river || 'the river') : s.name) + '</span> <span class="k">' + (d.point ? ':Reach' : ':BathingWater') + '</span><ul>' + top.map(li).join('') + '</ul></li></ul>' +
+    '<details><summary>The Cypher for these paths (' + p.ms + '\u00a0ms)</summary><pre>' + esc(p.cypher) + '</pre></details>';
 }
 function renderFacts(d) {
   const s = d.site, up = d.overflows.filter(o => o.role === 'upstream'), dir = d.overflows.filter(o => o.role === 'direct');
