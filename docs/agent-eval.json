@@ -1,0 +1,356 @@
+{
+ "measured": "2026-12-03 05:53 UTC",
+ "model": "gpt-6-luna",
+ "n": 24,
+ "correct": 24,
+ "by_kind": {
+  "count_upstream": "8/8",
+  "most_hours_upstream": "4/4",
+  "is_upstream": "4/4",
+  "company_count": "3/3",
+  "company_most_hours": "1/1",
+  "sites_with_upstream": "1/1",
+  "company_upstream": "3/3"
+ },
+ "how": "Answers checked by a plain rule: the right number appears, a distinctive word of the right name appears, or the reply starts yes or no correctly. Truth from the same store.",
+ "questions": [
+  {
+   "kind": "count_upstream",
+   "q": "How many storm overflows drain into Derwent Water at Crow Park within 25 km of river?",
+   "truth": 3,
+   "answer": "Three storm overflows drain into waters upstream of Derwent Water at Crow Park within 25 km of river.",
+   "correct": true,
+   "tools": [
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 2.5
+  },
+  {
+   "kind": "most_hours_upstream",
+   "q": "Which overflow upstream of Derwent Water at Crow Park spilled for the most hours in 2025?",
+   "truth": "Grange Bridge (200mtrs downstream)",
+   "truth_tokens": [
+    "grange"
+   ],
+   "answer": "Grange Bridge (200mtrs downstream), operated by United Utilities, spilled for the most: 465 hours across 53 spills in 2025, into the River Derwent, 2.8 km upstream of Derwent Water at Crow Park. I checked up to 25 km upstream.",
+   "correct": true,
+   "tools": [
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 3.4
+  },
+  {
+   "kind": "count_upstream",
+   "q": "How many storm overflows drain into Windermere, Rayrigg Meadow within 25 km of river?",
+   "truth": 6,
+   "answer": "Six storm overflows drain into Windermere, Rayrigg Meadow within 25 km of river.",
+   "correct": true,
+   "tools": [
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 2.7
+  },
+  {
+   "kind": "count_upstream",
+   "q": "How many storm overflows drain into Sandy Lane, Chester within 25 km of river?",
+   "truth": 5,
+   "answer": "Five storm overflows drain into the River Dee within 25 km upstream of Sandy Lane, Chester. The river also runs through Wales, where additional overflows are not included in this England data.",
+   "correct": true,
+   "tools": [
+    "find_place",
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 3.9
+  },
+  {
+   "kind": "most_hours_upstream",
+   "q": "Which overflow upstream of Sandy Lane, Chester spilled for the most hours in 2025?",
+   "truth": "Tattenhall",
+   "truth_tokens": [
+    "tattenhall"
+   ],
+   "answer": "Tattenhall spilled for the most time: 336 hours across 66 spills in 2025, into Golborne Brook, 15.7 km upstream of Sandy Lane, Chester. I checked within 25 km up the River Dee; the river above the site extends into Wales, where overflows aren\u2019t included in this data.",
+   "correct": true,
+   "tools": [
+    "find_place",
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 3.9
+  },
+  {
+   "kind": "count_upstream",
+   "q": "How many storm overflows drain into Wharfe at Cromwheel, Ilkley within 25 km of river?",
+   "truth": 12,
+   "answer": "There are 12 storm overflows within 25 km upstream along the River Wharfe from Cromwheel, Ilkley.",
+   "correct": true,
+   "tools": [
+    "find_place",
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 4.1
+  },
+  {
+   "kind": "count_upstream",
+   "q": "How many storm overflows drain into Rutland Water Sykes Lane within 25 km of river?",
+   "truth": 4,
+   "answer": "Four storm overflows drain into Rutland Water Sykes Lane within 25 km of river.",
+   "correct": true,
+   "tools": [
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 2.4
+  },
+  {
+   "kind": "most_hours_upstream",
+   "q": "Which overflow upstream of Rutland Water Sykes Lane spilled for the most hours in 2025?",
+   "truth": "KNOSSINGTON STW",
+   "truth_tokens": [
+    "knossington"
+   ],
+   "answer": "Knossington STW, operated by Anglian Water, spilled the most: 780 hours across 93 spills in 2025. It spills into an unnamed stream of the River Gwash, 11.7 km upstream of Rutland Water Sykes Lane; I looked within 25 km of river.",
+   "correct": true,
+   "tools": [
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 2.8
+  },
+  {
+   "kind": "count_upstream",
+   "q": "How many storm overflows drain into River Severn in Shrewsbury within 25 km of river?",
+   "truth": 9,
+   "answer": "Nine storm overflows drain into the River Severn or its tributaries within 25 km of river upstream of River Severn in Shrewsbury.",
+   "correct": true,
+   "tools": [
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 3.5
+  },
+  {
+   "kind": "count_upstream",
+   "q": "How many storm overflows drain into Falcon Meadow, River Waveney within 25 km of river?",
+   "truth": 7,
+   "answer": "Seven storm overflows drain into Falcon Meadow, River Waveney within 25 km upstream.",
+   "correct": true,
+   "tools": [
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 3.1
+  },
+  {
+   "kind": "most_hours_upstream",
+   "q": "Which overflow upstream of Falcon Meadow, River Waveney spilled for the most hours in 2025?",
+   "truth": "PULHAM ST MARY STW",
+   "truth_tokens": [
+    "pulham"
+   ],
+   "answer": "Within 25 km of river upstream of Falcon Meadow, River Waveney, Pulham St Mary STW spilled the most in 2025: about 72 hours across 6 spills, into Starston Beck, 24.4 km upstream.",
+   "correct": true,
+   "tools": [
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 3.6
+  },
+  {
+   "kind": "count_upstream",
+   "q": "How many storm overflows drain into Wolvercote Mill Stream within 25 km of river?",
+   "truth": 5,
+   "answer": "Five storm overflows drain into the River Thames within 25 km of Wolvercote Mill Stream.",
+   "correct": true,
+   "tools": [
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 4.1
+  },
+  {
+   "kind": "is_upstream",
+   "q": "Does the Rawnsley Hall PS (AKA Greta Grove) overflow drain into Derwent Water at Crow Park?",
+   "truth": "no",
+   "answer": "No. The data shows Rawnsley Hall PS (AKA Greta Grove) does not drain to Derwent Water at Crow Park; it isn\u2019t upstream on the mapped river network.",
+   "correct": true,
+   "tools": [
+    "find",
+    "find",
+    "drains_to"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 4.6
+  },
+  {
+   "kind": "is_upstream",
+   "q": "Does the Grasmere Waste Water Treatment Works overflow drain into Windermere, Rayrigg Meadow?",
+   "truth": "yes",
+   "answer": "Yes. Grasmere Waste Water Treatment Works drains to Windermere, Rayrigg Meadow, 7.8 km upstream along the river.",
+   "correct": true,
+   "tools": [
+    "find",
+    "find",
+    "drains_to"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 4.7
+  },
+  {
+   "kind": "is_upstream",
+   "q": "Does the Chester Deva Terrace No 13 Front Lawn overflow drain into Sandy Lane, Chester?",
+   "truth": "no",
+   "answer": "No. The data does not show Chester Deva Terrace No 13 Front Lawn draining into Sandy Lane, Chester; it is not upstream of the bathing water on the mapped river within 200 km.",
+   "correct": true,
+   "tools": [
+    "find",
+    "find",
+    "drains_to"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 4.1
+  },
+  {
+   "kind": "is_upstream",
+   "q": "Does the HEBDEN/STW overflow drain into Wharfe at Cromwheel, Ilkley?",
+   "truth": "yes",
+   "answer": "Yes. HEBDEN/STW drains to the Wharfe 23.4 km upstream of Cromwheel, Ilkley.",
+   "correct": true,
+   "tools": [
+    "find",
+    "find",
+    "drains_to"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 4.2
+  },
+  {
+   "kind": "company_count",
+   "q": "How many storm overflows does Severn Trent Water run?",
+   "truth": 2452,
+   "answer": "Severn Trent Water operates 2,452 storm overflows.",
+   "correct": true,
+   "tools": [
+    "read_cypher"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 2.4
+  },
+  {
+   "kind": "company_count",
+   "q": "How many storm overflows does Anglian Water run?",
+   "truth": 1442,
+   "answer": "Anglian Water operates 1,442 storm overflows.",
+   "correct": true,
+   "tools": [
+    "read_cypher"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 1.9
+  },
+  {
+   "kind": "company_count",
+   "q": "How many storm overflows does Southern Water run?",
+   "truth": 977,
+   "answer": "Southern Water operates 977 storm overflows.",
+   "correct": true,
+   "tools": [
+    "read_cypher"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 2.2
+  },
+  {
+   "kind": "company_most_hours",
+   "q": "Which water company's overflows spilled for the most hours in 2025?",
+   "truth": "South West Water",
+   "truth_tokens": [
+    "south west water"
+   ],
+   "answer": "South West Water had the most overflow spill time in 2025, with about 407,006 hours across its overflows and 46,164 spills.",
+   "correct": true,
+   "tools": [
+    "read_cypher"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 2.3
+  },
+  {
+   "kind": "sites_with_upstream",
+   "q": "How many river or lake bathing waters have at least one storm overflow within 25 km upstream?",
+   "truth": 32,
+   "answer": "32 river or lake bathing waters have at least one storm overflow within 25 km upstream.",
+   "correct": true,
+   "tools": [
+    "read_cypher"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 2.4
+  },
+  {
+   "kind": "company_upstream",
+   "q": "Which water company runs most of the storm overflows that drain into Derwent Water at Crow Park?",
+   "truth": "United Utilities",
+   "truth_tokens": [
+    "united utilities"
+   ],
+   "answer": "United Utilities runs all 3 storm overflows found draining into Derwent Water at Crow Park, within 25 km upstream along the river.",
+   "correct": true,
+   "tools": [
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 3.0
+  },
+  {
+   "kind": "company_upstream",
+   "q": "Which water company runs most of the storm overflows that drain into Wharfe at Cromwheel, Ilkley?",
+   "truth": "Yorkshire Water",
+   "truth_tokens": [
+    "yorkshire water"
+   ],
+   "answer": "Yorkshire Water runs all 12 storm overflows listed within 25 km upstream along the river from Wharfe at Cromwheel, Ilkley.",
+   "correct": true,
+   "tools": [
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 3.5
+  },
+  {
+   "kind": "company_upstream",
+   "q": "Which water company runs most of the storm overflows that drain into Falcon Meadow, River Waveney?",
+   "truth": "Anglian Water",
+   "truth_tokens": [
+    "anglian water"
+   ],
+   "answer": "Anglian Water runs all 7 storm overflows found within 25 km upstream of Falcon Meadow on the River Waveney.",
+   "correct": true,
+   "tools": [
+    "find",
+    "upstream"
+   ],
+   "model": "gpt-6-luna",
+   "seconds": 2.9
+  }
+ ]
+}

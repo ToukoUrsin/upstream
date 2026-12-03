@@ -164,7 +164,8 @@ def _now():
 # ---- tools the question box's agent can call (each runs on the db thread) ----
 FIND = '''CALL db.index.fulltext.queryNodes('names', $q) YIELD node, score
 RETURN labels(node)[0] AS type, node.id AS id, node.uid AS uid, coalesce(node.name, node.site) AS name,
-       node.company AS company, node.district AS district, node.kind AS kind LIMIT 8'''
+       node.company AS company, node.district AS district, node.kind AS kind
+ORDER BY CASE WHEN 'BathingWater' IN labels(node) THEN 0 ELSE 1 END, score DESC LIMIT 8'''
 
 
 def _utc(ms):

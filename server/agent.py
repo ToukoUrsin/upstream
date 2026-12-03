@@ -106,8 +106,11 @@ def guard(statement):
     return None
 
 
+STOP = {'in', 'at', 'on', 'of', 'the', 'and', 'to', 'by', 'for', 'a', 'an', 'is', 'it', 'or', 'with', 'into'}   # the index drops these, so ANDing them finds nothing
+
+
 def lucene(text):
-    words = [w for w in re.findall(r"\w+", text or '') if len(w) > 1][:6]    # "Sheep's Green" -> Sheep* AND Green*
+    words = [w for w in re.findall(r"\w+", text or '') if len(w) > 1 and w.lower() not in STOP][:6]    # "Sheep's Green" -> Sheep* AND Green*
     return ' AND '.join(w + '*' if len(w) > 2 else w for w in words) or '*'
 
 
@@ -163,7 +166,12 @@ class Agent:
                 'tools': [{'type': 'function', 'function': t} for t in TOOLS]}
         req = urllib.request.Request(BASE + '/chat/completions', data=json.dumps(body).encode(),
                                      headers={'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json', 'User-Agent': 'upstream-demo'})
-        with urllib.request.urlopen(req, timeout=60) as r: return json.load(r)
+        for attempt in range(3):     # the relay allows 30 calls a minute: wait out a 429 twice, then give up
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r: return json.load(r)
+            except urllib.error.HTTPError as e:
+                if e.code != 429 or attempt == 2: raise
+                time.sleep(min(20, float(e.headers.get('retry-after') or 5)))
 
     def ask(self, question, context=None):
         """Returns {answer, steps, model}. Raises on model errors (the caller falls back to the graph's memory)."""
