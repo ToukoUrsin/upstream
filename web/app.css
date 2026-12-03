@@ -159,3 +159,9 @@ body:not([data-view=home]) .mapkey{display:none}
 #results li.out{display:flex;justify-content:space-between;gap:12px;padding:10px 0;color:var(--sepia);font-size:14px}
 #facts td:last-child{white-space:nowrap}
 @media (max-width:480px){ #how table{font-size:12px} #how .tw{background:linear-gradient(to left,rgba(42,38,32,.12),transparent 18px) right/18px 100% no-repeat local, linear-gradient(to left,rgba(42,38,32,.12),transparent 18px) right/18px 100% no-repeat scroll} }
+.list details.grp summary{cursor:pointer;list-style:none}
+.list details.grp summary::-webkit-details-marker{display:none}
+.list details.grp summary h3{display:inline-block}
+.list details.grp summary h3::after{content:" ▸";color:var(--sepia)}
+.list details.grp[open] summary h3::after{content:" ▾"}
+@media (max-width:480px){ #how table th{white-space:normal;vertical-align:bottom} }

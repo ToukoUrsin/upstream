@@ -62,8 +62,8 @@ How to work:
   above 0, or ctry W or S), say that overflows there are not in the data.
 - Always say how far up the river you looked ("within 25 km of river"); the tools take km up to 50 if asked further.
 - On a tidal river, estuary or beach (tidal: true), say that tides move water both ways there.
-- If a place the user names has a bathing water (find returns one), answer with upstream on that bathing water id, not
-  upstream_at on the town, so the answer matches the place's own page.
+- Before find_place, always call find with the place's name: if it returns a bathing water there, answer with upstream on
+  that bathing water id, not upstream_at on the town, so the answer matches the place's own page.
 - Say an overflow spills into the water named in its receiving (or into) field (e.g. "into Leaton Brook"), never into the
   river of the place asked about unless that is its receiving water; give the river distance as "km upstream of".
 - Answer in at most 3 short sentences of plain English, with the numbers from the tools. Give distances along the river.
@@ -75,7 +75,7 @@ How to work:
 TOOLS = [
     {'name': 'find', 'description': 'Search bathing waters, rivers and overflows by name (full-text). Returns ids.',
      'parameters': {'type': 'object', 'properties': {'text': {'type': 'string'}}, 'required': ['text']}},
-    {'name': 'find_place', 'description': 'Look up an English town, village or postcode. Returns latitude and longitude.',
+    {'name': 'find_place', 'description': 'Look up an English town, village or postcode. Returns latitude and longitude. For a swim spot or bathing water ("Sandy Lane, Chester"), use find first.',
      'parameters': {'type': 'object', 'properties': {'text': {'type': 'string'}}, 'required': ['text']}},
     {'name': 'upstream', 'description': 'Walk the river upstream from a bathing water: every storm overflow that drains into it within km of river, with 2025 hours and live status.',
      'parameters': {'type': 'object', 'properties': {'bathing_water_id': {'type': 'string'}, 'km': {'type': 'number'}}, 'required': ['bathing_water_id']}},
@@ -114,8 +114,13 @@ def lucene(text):
     return ' AND '.join(w + '*' if len(w) > 2 else w for w in words) or '*'
 
 
-def place(text):
-    t = (text or '').strip()
+def place(text, limit=5):
+    t = re.sub(r'^(?:the\s+)?(?:town|village|city|centre|center)\s+of\s+', '', (text or '').strip(), flags=re.I)
+    if ',' in t and not re.fullmatch(r'[A-Za-z]{1,2}\d[A-Za-z\d]?\s*\d[A-Za-z]{2}', t):   # "Bakewell, Derbyshire": the place, in that area
+        head, area = t.split(',', 1)[0].strip(), t.split(',', 1)[1].strip().lower()
+        rs = place(head, 30)
+        if area in ('england', 'uk', 'united kingdom', 'great britain'): return rs[:5]
+        return [r for r in rs if area in (r.get('area_all') or '').lower()][:5]   # none there: say so, rather than a place of that name elsewhere
     pc = re.fullmatch(r'([A-Za-z]{1,2}\d[A-Za-z\d]?)\s*(\d[A-Za-z]{2})?', t)
     try:
         if pc and pc.group(2):
@@ -126,9 +131,10 @@ def place(text):
             u = 'https://api.postcodes.io/outcodes/' + urllib.parse.quote(t)
             r = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'upstream-demo'}), timeout=8))['result']
             return [dict(name=r['outcode'], lat=r['latitude'], lon=r['longitude'], area=', '.join(r.get('admin_district') or []))]
-        u = 'https://api.postcodes.io/places?' + urllib.parse.urlencode({'q': t, 'limit': 5})
+        u = 'https://api.postcodes.io/places?' + urllib.parse.urlencode({'q': t, 'limit': limit})
         rs = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'upstream-demo'}), timeout=8))['result'] or []
-        return [dict(name=r['name_1'], lat=r['latitude'], lon=r['longitude'], area=r.get('district_borough') or r.get('county_unitary'), type=r.get('local_type'))
+        return [dict(name=r['name_1'], lat=r['latitude'], lon=r['longitude'], area=r.get('district_borough') or r.get('county_unitary'), type=r.get('local_type'),
+                     area_all=' '.join(filter(None, [r.get('district_borough'), r.get('county_unitary'), r.get('region'), r.get('name_2')])))
                 for r in rs if r.get('country') == 'England']
     except Exception:
         return []

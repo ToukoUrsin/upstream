@@ -2,7 +2,9 @@
 
 Each question's right answer is computed here from the graph (the same store and the same walk the pages use), then the
 agent answers it through its tools, exactly as on the site, and a plain check looks for the right number, name or yes/no
-in its reply. None of these questions is among the suggested questions or the examples in the agent's prompt.
+in its reply. None of these questions is among the suggested questions or the examples in the agent's prompt. The open_cypher
+questions have no ready-made tool, so the agent writes its own Cypher; the paraphrases ask the place questions the way a
+swimmer would. A baseline asks the same model the same questions with no tools and no graph.
 
   OPENAI_BASE_URL=... OPENAI_API_KEY=... python scripts/agent_eval.py [--truth-only]   -> docs/agent-eval.json
 """
@@ -59,6 +61,23 @@ for s, d, up in picked[::3][:3]:
     best = sorted(by.items(), key=lambda kv: -kv[1])
     if len(best) == 1 or best[0][1] > best[1][1]:
         QS.append(dict(kind='company_upstream', q='Which water company runs most of the storm overflows that drain into %s?' % s['name'], truth=best[0][0], truth_tokens=[best[0][0].lower()]))
+# 6. open questions across England that no ready-made tool answers: the agent has to write its own Cypher (read_cypher)
+r = q("MATCH (o:Overflow) WHERE o.hours > 2000 RETURN count(o) AS n")[0]
+QS.append(dict(kind='open_cypher', q='How many storm overflows in England spilled for more than 2,000 hours in 2025?', truth=r['n']))
+r = q("MATCH (o:Overflow)-[:DRAINS_TO]->(b:BathingWater {classification: 'Poor'}) RETURN count(DISTINCT b) AS n")[0]
+QS.append(dict(kind='open_cypher', q='How many bathing waters rated Poor have at least one storm overflow draining to them?', truth=r['n']))
+r = q("MATCH (o:Overflow)-[d:DRAINS_TO]->(b:BathingWater {kind: 'river'}) WHERE NOT d.direct RETURN b.name AS b, count(DISTINCT o) AS n ORDER BY n DESC LIMIT 2")
+if r[0]['n'] > r[1]['n']: QS.append(dict(kind='open_cypher', q='Which river bathing water has the most storm overflows within 25 km upstream?', truth=r[0]['b'], truth_tokens=tokens(r[0]['b'])[:1]))
+for c in ['Yorkshire Water', 'Wessex Water']:
+    r = q("MATCH (:Company {name: $c})-[:OPERATES]->(o:Overflow) WHERE o.spills > 100 RETURN count(o) AS n", c=c)[0]
+    QS.append(dict(kind='open_cypher', q='How many of %s\'s storm overflows spilled more than 100 times in 2025?' % c, truth=r['n']))
+r = q("MATCH (c:Company)-[:OPERATES]->(o:Overflow)-[:DRAINS_TO]->(:BathingWater) WITH c, count(DISTINCT o) AS n RETURN c.name AS c, n ORDER BY n DESC LIMIT 2")
+if r[0]['n'] > r[1]['n']: QS.append(dict(kind='open_cypher', q='Which water company has the most storm overflows that drain to a bathing water?', truth=r[0]['c'], truth_tokens=[r[0]['c'].lower()]))
+# 7. the same place questions, worded the way a swimmer would ask them
+for s, d, up in picked[1::2][:4]:
+    QS.append(dict(kind='paraphrase', q="I'm swimming at %s this weekend. How many sewage overflows are upstream of me?" % s['name'], truth=len(up)))
+    top = max(up, key=lambda o: o['hours'] or 0)
+    QS.append(dict(kind='paraphrase', q="What's the worst sewage outfall above %s for hours spilled last year?" % s['name'], truth=top['site'], truth_tokens=tokens(top['site'])[:1]))
 
 WORDS = {w: i for i, w in enumerate('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split())}
 def check(x, a):
@@ -80,11 +99,33 @@ for x in QS:
     try: r = app.AG.ask(x['q'], {})
     except Exception as e: r = dict(answer='ERROR ' + repr(e)[:200], steps=[], model=None)
     ok = check(x, r['answer'])
-    out.append(dict(x, answer=r['answer'], correct=ok, tools=[s['tool'] for s in r['steps']], model=r.get('model'), seconds=round(time.time() - t0, 1)))
+    out.append(dict(x, answer=r['answer'], correct=ok, cypher=[s['args'].get('statement') for s in r['steps'] if s['tool'] == 'read_cypher'], tools=[s['tool'] for s in r['steps']], model=r.get('model'), seconds=round(time.time() - t0, 1)))
     print('OK ' if ok else 'BAD', x['q'][:90], '->', (r['answer'] or '')[:160].replace('\n', ' '), file=sys.stderr)
     time.sleep(6)   # the demo's relay allows 30 model calls a minute
+# baseline: the same model and questions with no tools and no graph, checked by the same rule
+import urllib.request
+def bare(question):
+    body = {'model': app.agent.MODEL, 'max_tokens': 400, 'messages': [
+        {'role': 'system', 'content': 'You answer questions about storm overflows (sewage spills) in England from what you know. Give one specific answer (a number, a name, or yes/no) in at most 3 sentences.'},
+        {'role': 'user', 'content': question}]}
+    req = urllib.request.Request(app.agent.BASE + '/chat/completions', data=json.dumps(body).encode(),
+                                 headers={'Authorization': 'Bearer ' + app.agent.KEY, 'Content-Type': 'application/json'})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r: return json.load(r)['choices'][0]['message'].get('content') or ''
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or attempt == 2: return 'ERROR %d' % e.code
+            time.sleep(20)
+base = []
+for x in QS:
+    a = bare(x['q']); base.append(dict(q=x['q'], kind=x['kind'], answer=a, correct=check(x, a)))
+    print('base', 'OK ' if base[-1]['correct'] else 'BAD', x['q'][:70], '->', a[:120].replace('\n', ' '), file=sys.stderr)
+    time.sleep(3)
 res = dict(measured=time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()), model=out[0]['model'], n=len(out), correct=sum(o['correct'] for o in out),
            by_kind={k: '%d/%d' % (sum(o['correct'] for o in out if o['kind'] == k), sum(1 for o in out if o['kind'] == k)) for k in dict.fromkeys(o['kind'] for o in out)},
+           read_cypher_used=sum(1 for o in out if 'read_cypher' in o['tools']),
+           baseline_no_graph=dict(correct=sum(b['correct'] for b in base), n=len(base), by_kind={k: '%d/%d' % (sum(b['correct'] for b in base if b['kind'] == k), sum(1 for b in base if b['kind'] == k)) for k in dict.fromkeys(b['kind'] for b in base)},
+                                  how='The same model and questions with no tools and no graph, checked by the same rule.', answers=base),
            how='Answers checked by a plain rule: the right number appears, a distinctive word of the right name appears, or the reply starts yes or no correctly. Truth from the same store.',
            questions=out)
 json.dump(res, open(os.path.join(ROOT, 'docs', 'agent-eval.json'), 'w'), indent=1)

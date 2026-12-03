@@ -1,5 +1,6 @@
 'use strict';
 const $ = s => document.querySelector(s);
+const metres = (la1, lo1, la2, lo2) => { const r = Math.PI / 180, x = (lo2 - lo1) * r * Math.cos((la1 + la2) / 2 * r), y = (la2 - la1) * r; return 6371000 * Math.hypot(x, y); };
 const fmt = n => n == null ? '–' : Math.round(n).toLocaleString('en-GB');
 const km = m => m == null ? '' : (Math.round(m / 100) / 10).toLocaleString('en-GB') + ' km';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -134,7 +135,13 @@ function showAt(b, label, withPin) {
     map.fitBounds([[b[0], b[1]], [b[2], b[3]]], {padding: 30, maxZoom: 13, duration: 0});
   });
   $('#hint').hidden = false;
-  $('#hint').innerHTML = '<b>' + (withPin ? '' : esc(label) + ': ') + 'Now tap the river where you swim.</b> The blue lines on the map are rivers.' + (withPin ? ' <a href="' + ptHash((b[1] + b[3]) / 2, (b[0] + b[2]) / 2) + '">Or trace the river nearest ' + esc(label) + '</a>.' : '');
+  const cy = (b[1] + b[3]) / 2, cx = (b[0] + b[2]) / 2;
+  const bw = withPin ? SITES.map(s => [s, metres(cy, cx, s.lat, s.lon)]).filter(x => x[1] < 5000).sort((p, q) => p[1] - q[1])[0] : null;
+  $('#hint').innerHTML = '<b>' + (withPin ? '' : esc(label) + ': ') + 'Now tap the river where you swim.</b> The blue lines on the map are rivers.' +
+    (bw ? ' The nearest bathing water is <a href="#/s/' + encodeURIComponent(bw[0].id) + '">' + esc(bw[0].name) + '</a>, ' + km(bw[1]) + ' away.' : '') +
+    (withPin ? ' <a href="' + ptHash(cy, cx) + '" id="nearriver">Or trace the biggest river near ' + esc(label) + '</a>.' : '');
+  const nr = $('#nearriver');
+  if (nr) nr.onclick = async e => { e.preventDefault(); nr.textContent = 'Finding the river…'; let s = null; try { const r = await fetch('/api/snap?lat=' + cy + '&lon=' + cx); if (r.ok) s = await r.json(); } catch (x) {} location.hash = s ? ptHash(s.lat, s.lon) : ptHash(cy, cx); };
   $('#map').scrollIntoView({block: 'start'});
 }
 function renderList() {
@@ -181,6 +188,7 @@ function askBox(el, kind, ctx, key) {
     try { const r = await fetch('/api/ask', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(Object.assign({q}, ctx))}); code = r.status; d = await r.json(); }
     catch (e) { d = {error: 'Couldn\'t reach the server. Try again.'}; }
     busy = false; btn.disabled = false;
+    if (d.stored && NOW && NOW.memory) { NOW.memory.questions++; document.querySelectorAll('#ask-home .mem').forEach(el => el.textContent = 'The graph holds ' + fmt(NOW.memory.questions) + ' answered questions.'); }
     if (d.error) { out.innerHTML = '<div class="answer"><p>' + esc(d.error) + '</p></div>'; return; }
     const src = d.source === 'model' ? 'Answered just now by the AI agent (' + esc(d.model) + ') from the graph. The tools it called are below.' :
       d.source === 'memory' ? 'Stored answer from ' + esc(ago(d.at)) + ', read back from the graph without calling the model.' :
@@ -439,7 +447,7 @@ function renderFacts(d) {
       (missed ? 'It misses <b>' + missed + '</b> upstream ' + (missed === 1 ? 'one that does.' : 'ones that do.') : 'It misses none of the upstream ones at this distance.') + '</p>' +
       '<button class="toggle" type="button" id="tc" aria-pressed="' + showCircle + '">' + (showCircle ? 'Hide the circle' : 'Show the circle on the map') + '</button></div>';
   }
-  const tag = o => o.role === 'direct' ? 'straight into the water' : o.role === 'not_connected' ? (o.in_circle ? 'in circle · ' : '') + 'can\'t flow here on the map' : o.role === 'unmapped' ? (o.in_circle ? 'in circle · ' : '') + 'unmapped stream' : o.role === 'other' ? 'in circle' : '';
+  const tag = o => o.role === 'direct' ? 'straight into the water' : o.role === 'not_connected' ? (o.in_circle ? 'in circle · ' : '') + 'can\'t flow here on the map' : o.role === 'unmapped' ? (o.in_circle ? 'in circle · ' : '') + 'unmapped stream' : o.role === 'other' && o.in_circle ? 'in circle' : '';
   const LIM = 8;
   const tbl = (cap, rows, dist, head, key) => {
     const more = rows.length > LIM + 2 && !d['_all' + key];
@@ -453,7 +461,8 @@ function renderFacts(d) {
   if (A.length) h += tbl(!s.on_network ? 'Within 5\u00a0km' : showCircle && A.some(o => o.role !== 'upstream' && o.role !== 'direct') ? 'Draining here, then the rest of the circle' : 'Draining here, nearest first', A,
     o => o.river_m != null ? km(o.river_m) : o.circle_m != null ? km(o.circle_m) : '', s.on_network ? (s.kind === 'lake' ? 'To lake' : 'By river') : 'Away', 'A');
   if (B.length) h += tbl('Further up the river than ' + capkm + '\u00a0km', B, o => km(o.far_m), 'By river', 'B');
-  if (C.length) h += tbl('Listed by the water company, not connected on the river map', C, o => o.circle_m != null ? km(o.circle_m) + ' away' : '', 'Straight line', 'C');
+  const here = s.lat != null ? [s.lat, s.lon] : d.point ? [d.point.lat, d.point.lon] : null;
+  if (C.length) h += tbl('Listed by the water company, not connected on the river map', C, o => o.circle_m != null ? km(o.circle_m) : here && o.lat != null ? km(metres(here[0], here[1], o.lat, o.lon)) : '', 'Straight line', 'C');
   $('#facts').innerHTML = h;
   const w = d.walk;
   $('#foot').innerHTML = (w ? '<details><summary>The Cypher behind this page</summary><p class="small">Everything on this page comes from one embedded <a href="https://relatedb.ai" rel="noopener">Relate</a> graph of England\'s rivers: every stretch of river is a node, and FLOWS_TO links follow the water. The walk upstream is one Cypher statement; with the lookups around it, this page took ' + w.statements + ' statements and ' + w.ms + '\u00a0ms, over ' + fmt(w.reaches) + ' river reaches:</p><pre>' + esc(w.cypher) + '</pre>' +
@@ -482,7 +491,7 @@ function focusRow(uid, fromMap) {
 /* ---------- how ---------- */
 function renderHow() {
   if (!NUM) { $('#howbody').innerHTML = '<p class="muted">Loading…</p>'; numP.then(renderHow); return; }
-  const h = NUM.headline, x = NUM.distinct, b = NUM.baselines, c = NUM.company_listed_check;
+  const x = NUM.distinct, b = NUM.baselines, c = NUM.company_listed_check;
   const when = new Date(NUM.measured_at).toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'});
   $('#howbody').innerHTML =
     '<p>Upstream loads England\'s river network into a <a href="https://relatedb.ai" rel="noopener">Relate</a> graph, a single-file database embedded in the server. ' +

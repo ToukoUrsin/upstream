@@ -13,7 +13,8 @@
   "graph_upstream": 217,
   "graph_upstream_hours_2025": 54703
  },
- "headline": {
+ "summed_over_sites": {
+  "note": "each site counted on its own, so an overflow near two swim spots counts twice; the distinct figures above are the ones quoted",
   "circle_radius_m": 5000,
   "circle_overflows": 406,
   "circle_not_connected": 246,

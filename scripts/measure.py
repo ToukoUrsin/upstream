@@ -66,7 +66,8 @@ out = dict(
     scope='England inland bathing waters (rivers and lakes) that sit on the OS Open Rivers network',
     sites=len(inland), inland_sites=len(inland_all), upstream_cap_m=CAP,
     distinct=distinct,
-    headline=dict(
+    summed_over_sites=dict(
+        note='each site counted on its own, so an overflow near two swim spots counts twice; the distinct figures above are the ones quoted',
         circle_radius_m=5000,
         circle_overflows=c5['circle'],
         circle_not_connected=c5['not_connected'],
@@ -83,4 +84,4 @@ out = dict(
 )
 for p in [os.path.join(ROOT, 'numbers.json'), os.path.join(ROOT, 'web', 'numbers.json')]:
     json.dump(out, open(p, 'w'), indent=1)
-print(json.dumps({k: out[k] for k in ['sites', 'inland_sites', 'distinct', 'headline', 'baselines', 'company_listed_check']}, indent=1))
+print(json.dumps({k: out[k] for k in ['sites', 'inland_sites', 'distinct', 'summed_over_sites', 'baselines', 'company_listed_check']}, indent=1))

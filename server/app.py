@@ -3,6 +3,7 @@
 
 GET  /api/site/<id>?cap=m          every overflow upstream of a bathing water (river walk), the 5 km circle, live status
 GET  /api/point?lat=&lon=&cap=m    the same for any point on a river (the reach nearest the point, within 600 m)
+GET  /api/snap?lat=&lon=          the biggest river near a place (a town's centre), for "trace the river nearest"
 GET  /api/now                       bathing waters with an overflow spilling upstream right now (one-hop DRAINS_TO query)
 POST /api/ask {q, site|lat,lon}     the question box: a tool-using agent over the graph (server/agent.py)
 GET  /api/health
@@ -145,6 +146,12 @@ def _point(lat, lon, cap, big=False):
                 query_ms=round((time.perf_counter() - t0) * 1000))
 
 
+def _snap(lat, lon):
+    """Where to start for a place rather than a tap: the biggest river within 1.2 km."""
+    b = S['store'].snap_big(lon, lat)
+    return dict(lat=b['lat'], lon=b['lon'], river=b['name'], snap_m=b['snap_m']) if b else dict(lat=lat, lon=lon, river=None)
+
+
 NOW = '''
 MATCH (o:Overflow)-[d:DRAINS_TO]->(b:BathingWater) WHERE o.status IN [1, -1]
 RETURN b.id AS id, sum(CASE WHEN o.status = 1 THEN 1 ELSE 0 END) AS spilling, sum(CASE WHEN o.status = -1 THEN 1 ELSE 0 END) AS offline,
@@ -283,7 +290,7 @@ def ask(body, ip):
     if r.get('failed') or not r['answer'] or not r['steps']: return 200, dict(r, at=at, source='model')     # a failed run, or a reply that read no data (a refusal, an off-topic question), is not remembered
     on_db(lambda: S['store'].q(REMEMBER, key=key, ctx=ctxk, text=text, answer=r['answer'], model=r['model'], at=at,
                                 steps=json.dumps(r['steps']), site=site or ''))
-    return 200, dict(r, at=at, source='model')
+    return 200, dict(r, at=at, source='model', stored=not mem)
 
 
 def refresh_live():
@@ -324,7 +331,8 @@ class H(BaseHTTPRequestHandler):
             body = gzip.compress(body, 6); self.send_response(code); self.send_header('Content-Encoding', 'gzip')
         else: self.send_response(code)
         self.send_header('Content-Type', ctype); self.send_header('Content-Length', str(len(body))); self.send_header('Cache-Control', cache)
-        self.end_headers(); self.wfile.write(body)
+        self.end_headers()
+        if self.command != 'HEAD': self.wfile.write(body)
 
     def js(self, code, d):
         return self.send(code, json.dumps(d, separators=(',', ':'), default=str).encode(), 'application/json')
@@ -341,8 +349,8 @@ class H(BaseHTTPRequestHandler):
                 if c: return self.send(200, c, 'application/json')
             if not ready.wait(30): return self.js(503, {'error': 'starting up'})
             try: cap = int((qs.get('cap') or ['25000'])[0])
-            except ValueError: cap = 25000
-            if cap not in CAPS: cap = 25000
+            except ValueError: cap = 0
+            if cap not in CAPS: return self.js(400, {'error': 'cap must be 10000, 25000 or 50000 (metres of river).'})
             m = re.fullmatch(r'/api/site/([A-Za-z0-9._-]{1,40})', path)
             if m:
                 d = on_db(_site, m.group(1), cap)
@@ -354,6 +362,10 @@ class H(BaseHTTPRequestHandler):
                     return self.js(400, {'error': 'This point is outside England. Upstream covers England, where the storm overflow data comes from.'})
                 return self.js(200, on_db(_point, lat, lon, cap))
             if path == '/api/now': return self.js(200, on_db(_now))
+            if path == '/api/snap':
+                try: lat, lon = float(qs['lat'][0]), float(qs['lon'][0])
+                except Exception: return self.js(400, {'error': 'Give lat and lon as numbers.'})
+                return self.js(200, on_db(_snap, lat, lon))
             return self.js(404, {'error': 'no such endpoint'})
         if path == '/': path = '/index.html'
         f = os.path.normpath(os.path.join(WEB, path.lstrip('/')))
@@ -364,6 +376,9 @@ class H(BaseHTTPRequestHandler):
         if ctype.startswith('text/') or ctype in ('application/javascript', 'application/json'): ctype += '; charset=utf-8'
         cache = 'public, max-age=31536000, immutable' if '/vendor/' in f or '/fonts/' in f else 'no-cache'
         self.send(200, open(f, 'rb').read(), ctype, cache)
+
+    def do_HEAD(self):
+        return self.do_GET()
 
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path

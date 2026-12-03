@@ -1,5 +1,0 @@
-.list details.grp summary{cursor:pointer;list-style:none}
-.list details.grp summary::-webkit-details-marker{display:none}
-.list details.grp summary h3{display:inline-block}
-.list details.grp summary h3::after{content:" ▸";color:var(--sepia)}
-.list details.grp[open] summary h3::after{content:" ▾"}

@@ -210,6 +210,19 @@ class Store:
         alts = sorted(alts, key=lambda a: -(a['up_km'] or 0))[:2]
         return dict(i=r['i'], name=r['name'], form=r['form'], along=round(along, 3), snap_m=round(d), lon=round(p[0], 5), lat=round(p[1], 5), up_km=r['up_km'], ctry=r['ctry'], alts=alts)
 
+    def snap_big(self, lon, lat, radius=1200.0):
+        """For a place (a town's centre or a postcode), not a tap: the biggest river within radius, at its nearest point.
+        Braids of the same river count as the same size, so the named channel wins over an unnamed one beside it."""
+        near = []
+        for r in self.q(NEAR_REACHES, lon=float(lon), lat=float(lat), r=radius + 3000):
+            d, along, p = nearest_on_line(decode_polyline(r['line']), lon, lat)
+            if d <= radius: near.append((d, p, r))
+        if not near: return None
+        top = max(c[2]['up_km'] or 0 for c in near)
+        big = [c for c in near if (c[2]['up_km'] or 0) >= 0.8 * top]
+        d, p, r = min(big, key=lambda c: (not c[2]['name'], c[0]))
+        return dict(name=r['name'], snap_m=round(d), lon=round(p[0], 5), lat=round(p[1], 5))
+
     def walk_point(self, reach, along, cap):
         return walk.overflows_upstream(self.q, [reach], cap, reach, along)
 
