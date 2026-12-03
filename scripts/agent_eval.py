@@ -73,6 +73,28 @@ for c in ['Yorkshire Water', 'Wessex Water']:
     QS.append(dict(kind='open_cypher', q='How many of %s\'s storm overflows spilled more than 100 times in 2025?' % c, truth=r['n']))
 r = q("MATCH (c:Company)-[:OPERATES]->(o:Overflow)-[:DRAINS_TO]->(:BathingWater) WITH c, count(DISTINCT o) AS n RETURN c.name AS c, n ORDER BY n DESC LIMIT 2")
 if r[0]['n'] > r[1]['n']: QS.append(dict(kind='open_cypher', q='Which water company has the most storm overflows that drain to a bathing water?', truth=r[0]['c'], truth_tokens=[r[0]['c'].lower()]))
+# 6b. harder open questions: grouping, sums, averages and top-N lists over the whole graph (a list must name every one)
+def topn(st, n, key, **p):
+    r = q(st, **p)
+    if len(r) > n and r[n - 1]['v'] == r[n]['v']: return None     # a tie at the cut: no clear answer
+    return [x[key] for x in r[:n]]
+t = topn("MATCH (o:Overflow) WHERE o.receiving IS NOT NULL AND o.receiving <> '' RETURN o.receiving AS k, sum(o.hours) AS v ORDER BY v DESC LIMIT 6", 3, 'k')
+if t: QS.append(dict(kind='open_multi', q='Which three receiving waters, as the companies name them, took the most storm overflow spill hours in 2025?', truth=' / '.join(t), truth_all=[tokens(x)[:1] or [x.lower()] for x in t]))
+t = topn("MATCH (c:Company)-[:OPERATES]->(o:Overflow) WHERE o.hours IS NOT NULL WITH c, avg(o.hours) AS v RETURN c.name AS k, v ORDER BY v DESC LIMIT 4", 3, 'k')
+if t: QS.append(dict(kind='open_multi', q='Which three water companies had the highest average spill hours per overflow in 2025?', truth=' / '.join(t), truth_all=[[x.lower()] for x in t]))
+r = q("MATCH (o:Overflow)-[:DRAINS_TO]->(:BathingWater) WHERE o.spills > 50 RETURN count(DISTINCT o) AS n")[0]
+QS.append(dict(kind='open_multi', q='How many storm overflows that drain to a bathing water spilled more than 50 times in 2025?', truth=r['n']))
+t = topn("MATCH (o:Overflow)-[:DRAINS_TO]->(b:BathingWater {classification: 'Excellent'}) RETURN b.name AS k, count(DISTINCT o) AS v ORDER BY v DESC LIMIT 2", 1, 'k')
+if t: QS.append(dict(kind='open_multi', q='Which bathing water rated Excellent has the most storm overflows draining to it?', truth=t[0], truth_tokens=tokens(t[0])[:1]))
+r = q("MATCH (o:Overflow) OPTIONAL MATCH (o)-[s:SPILLS_INTO]->() RETURN count(o) AS n, count(s) AS p")[0]
+QS.append(dict(kind='open_multi', q='What percentage of storm overflows in the graph are placed on a mapped river? Round to a whole percent.', truth=round(100 * r['p'] / r['n'])))
+t = topn("MATCH (c:Company)-[:OPERATES]->(o:Overflow)-[:DRAINS_TO]->(b:BathingWater) WHERE b.kind IN ['river', 'lake'] RETURN c.name AS k, count(DISTINCT o) AS v ORDER BY v DESC LIMIT 2", 1, 'k')
+if t: QS.append(dict(kind='open_multi', q='Which water company runs the most storm overflows draining to river or lake bathing waters?', truth=t[0], truth_tokens=[t[0].lower()]))
+t = topn("MATCH (o:Overflow)-[:DRAINS_TO]->(b:BathingWater) WITH b.district AS k, count(DISTINCT b) AS v WHERE k IS NOT NULL RETURN k, v ORDER BY v DESC LIMIT 2", 1, 'k')
+if t: QS.append(dict(kind='open_multi', q='Which local authority district has the most bathing waters with at least one storm overflow draining to them?', truth=t[0], truth_tokens=[t[0].lower()]))
+t = topn("MATCH (o:Overflow)-[:DRAINS_TO]->(b:BathingWater {kind: 'lake'}) RETURN b.name AS k, sum(o.hours) AS v ORDER BY v DESC LIMIT 2", 1, 'k')
+if t: QS.append(dict(kind='open_multi', q='Which lake bathing water has the most 2025 spill hours from overflows draining to it?', truth=t[0], truth_tokens=tokens(t[0])[:1]))
+
 # 7. the same place questions, worded the way a swimmer would ask them
 for s, d, up in picked[1::2][:4]:
     QS.append(dict(kind='paraphrase', q="I'm swimming at %s this weekend. How many sewage overflows are upstream of me?" % s['name'], truth=len(up)))
@@ -87,8 +109,9 @@ def check(x, a):
         nums = {int(n.replace(',', '')) for n in re.findall(r'\d[\d,]*', t)} | {WORDS[w] for w in re.findall(r'[a-z]+', t) if w in WORDS}
         return x['truth'] in nums
     if x['truth'] in ('yes', 'no'):
-        neg = re.search(r"\b(no|not|doesn't|does not|isn't|is not|can't|cannot|won't|downstream of)\b", t[:160])
-        return (x['truth'] == 'no') == bool(neg)
+        first = re.match(r'\W*(yes|no)\b', t)
+        return bool(first) and first.group(1) == x['truth']
+    if x.get('truth_all'): return all(any(w in t for w in ws) for ws in x['truth_all'])
     return any(w in t for w in x['truth_tokens'])
 
 if '--truth-only' in sys.argv:
@@ -126,7 +149,7 @@ res = dict(measured=time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()), model=ou
            read_cypher_used=sum(1 for o in out if 'read_cypher' in o['tools']),
            baseline_no_graph=dict(correct=sum(b['correct'] for b in base), n=len(base), by_kind={k: '%d/%d' % (sum(b['correct'] for b in base if b['kind'] == k), sum(1 for b in base if b['kind'] == k)) for k in dict.fromkeys(b['kind'] for b in base)},
                                   how='The same model and questions with no tools and no graph, checked by the same rule.', answers=base),
-           how='Answers checked by a plain rule: the right number appears, a distinctive word of the right name appears, or the reply starts yes or no correctly. Truth from the same store.',
+           how='Answers checked by a plain rule: the right number appears, a distinctive word of the right name appears, or the reply starts with the right yes or no. Truth from the same store.',
            questions=out)
 json.dump(res, open(os.path.join(ROOT, 'docs', 'agent-eval.json'), 'w'), indent=1)
 print(res['correct'], '/', res['n'], res['by_kind'], file=sys.stderr)

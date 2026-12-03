@@ -54,7 +54,7 @@ function renderNow() {
   $('#nowline').innerHTML = (sp.length
     ? '<span class="dot" aria-hidden="true"></span><b>' + sp.length + '</b> of England\'s ' + (SITES.length || 'bathing') + ' bathing waters have a storm overflow spilling upstream right now.'
     : 'No storm overflow is spilling upstream of any bathing water right now.');
-  $('#nowcap').textContent = 'Red on the map. Upstream means within 25\u00a0km up the river, or straight into the same sea or estuary within 2\u00a0km.' +
+  $('#nowcap').textContent = 'Red on the map. Upstream means within 25\u00a0km up the river; for a beach or estuary, 25\u00a0km up the rivers that reach the sea within 3\u00a0km, or straight into the water within 2\u00a0km.' +
     (f ? ' Water company feeds, checked ' + ago(f.at) + '.' : '');
   const m = NOW.memory;
   if (m) { const el = document.querySelector('#ask-home .mem'); if (el) el.textContent = 'The graph holds ' + fmt(m.questions) + ' answered questions.'; }
@@ -171,32 +171,34 @@ const ASKS = {
   home: ['Which swim spots are spilling now?', 'Which company spilled most in 2025?', 'What drains into Windermere?'],
   site: ['Is anything spilling upstream now?', 'Which overflow spilled most in 2025?', 'Who runs the overflows upstream?'],
 };
-const ANS = {};
+const ANS = (() => { try { return JSON.parse(sessionStorage.getItem('ans') || '{}'); } catch (e) { return {}; } })();   // answers survive a reload of the tab
 function askBox(el, kind, ctx, key) {
   el.innerHTML = '<div class="ask"><h3>' + (kind === 'home' ? 'Ask the river graph' : 'Ask about this water') + '</h3>' +
     '<p class="small">An AI agent answers by querying the same graph, and every answer is stored in it. <span class="mem"></span></p>' +
     '<form><label class="sr" for="aq-' + kind + '">Your question</label><input id="aq-' + kind + '" maxlength="300" autocomplete="off" placeholder="' + (kind === 'home' ? 'Ask about England\'s rivers…' : 'Ask about this water…') + '"><button type="submit">Ask</button></form>' +
     '<div class="chips">' + ASKS[kind].map(q => '<button type="button">' + esc(q) + '</button>').join('') + '</div><div class="out" aria-live="polite"></div></div>';
   const inp = el.querySelector('input'), btn = el.querySelector('button[type=submit]'), out = el.querySelector('.out');
-  let busy = false;
-  if (ANS[key]) out.innerHTML = ANS[key];
+  let busy = false, lastQ = '', lastT = 0;
+  if (ANS[key] && ANS[key].html) { out.innerHTML = ANS[key].html; inp.value = ANS[key].q; }
   const go = async q => {
-    q = q.trim(); if (busy || q.length < 3) return;
+    q = q.trim(); if (busy || q.length < 3 || (q === lastQ && Date.now() - lastT < 3000)) return;   // a double click or Enter right after an answer does not ask again
     busy = true; btn.disabled = true; inp.value = q;
     out.innerHTML = '<div class="answer"><p class="muted">Querying the graph…</p></div>';
     let d, code;
     try { const r = await fetch('/api/ask', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(Object.assign({q}, ctx))}); code = r.status; d = await r.json(); }
     catch (e) { d = {error: 'Couldn\'t reach the server. Try again.'}; }
-    busy = false; btn.disabled = false;
+    busy = false; btn.disabled = false; lastQ = q; lastT = Date.now();
     if (d.stored && NOW && NOW.memory) { NOW.memory.questions++; document.querySelectorAll('#ask-home .mem').forEach(el => el.textContent = 'The graph holds ' + fmt(NOW.memory.questions) + ' answered questions.'); }
     if (d.error) { out.innerHTML = '<div class="answer"><p>' + esc(d.error) + '</p></div>'; return; }
-    const src = d.source === 'model' ? 'Answered just now by the AI agent (' + esc(d.model) + ') from the graph. The tools it called are below.' :
+    const src = d.source === 'model' ? 'Answered by the AI agent (' + esc(d.model) + ') from the graph at ' + esc(clock(d.at)) + '. The tools it called are below.' :
       d.source === 'memory' ? 'Stored answer from ' + esc(ago(d.at)) + ', read back from the graph without calling the model.' :
       'The model is unavailable right now, so this is the last answer the graph stored for this question (' + esc(clock(d.at)) + ').';
     const steps = (d.steps || []).map(s => '<li><b>' + esc(s.tool) + '</b> ' + (s.tool === 'read_cypher' ? '<pre>' + esc(s.args.statement) + '</pre>' : '<code>' + esc(JSON.stringify(s.args)) + '</code>') +
       ' <span class="small">' + s.ms + ' ms' + (s.rows != null ? ' · ' + s.rows + ' rows' : '') + (s.error ? ' · refused: ' + esc(s.error) : '') + '</span></li>').join('');
-    out.innerHTML = ANS[key] = '<div class="answer">' + esc(d.answer.replace(/\*\*?([^*]+)\*\*?/g, '$1')).split(/\n+/).map(p => '<p>' + p + '</p>').join('') + '<p class="small">' + src + '</p>' +
+    const html = '<div class="answer">' + esc(d.answer.replace(/\*\*?([^*]+)\*\*?/g, '$1')).split(/\n+/).map(p => '<p>' + p + '</p>').join('') + '<p class="small">' + src + '</p>' +
       (steps ? '<details><summary>How the agent found this (' + d.steps.length + ' tool call' + (d.steps.length === 1 ? '' : 's') + ')</summary><ol>' + steps + '</ol></details>' : '') + '</div>';
+    out.innerHTML = html; ANS[key] = {q, html};
+    try { sessionStorage.setItem('ans', JSON.stringify(ANS)); } catch (e) {}
   };
   el.querySelector('form').onsubmit = e => {
     e.preventDefault();
@@ -238,8 +240,8 @@ function ensureMap() {
         paint: {'line-color': PAL.prussian, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.6, 11, 3, 14, 5], 'line-opacity': .9}}, under);
       map.addLayer({id: 'circle', type: 'line', source: 'circle', paint: {'line-color': PAL.sepia, 'line-width': 1.25, 'line-dasharray': [3, 3]}}, under);
       map.addLayer({id: 'sites', type: 'circle', source: 'sites', paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, ['case', ['>', ['get', 'spilling'], 0], 4.5, 3], 10, ['case', ['>', ['get', 'spilling'], 0], 8, 6]],
-        'circle-color': ['case', ['>', ['get', 'spilling'], 0], PAL.carmine, PAL.paper], 'circle-stroke-color': ['case', ['>', ['get', 'spilling'], 0], PAL.paper, PAL.prussian], 'circle-stroke-width': 1.5}});
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, ['case', ['>', ['coalesce', ['get', 'spilling'], 0], 0], 4.5, 3], 10, ['case', ['>', ['coalesce', ['get', 'spilling'], 0], 0], 8, 6]],
+        'circle-color': ['case', ['>', ['coalesce', ['get', 'spilling'], 0], 0], PAL.carmine, PAL.paper], 'circle-stroke-color': ['case', ['>', ['coalesce', ['get', 'spilling'], 0], 0], PAL.paper, PAL.prussian], 'circle-stroke-width': 1.5}});
       map.addLayer({id: 'ovf-other', type: 'circle', source: 'ovf', filter: ['!=', ['get', 'role'], 'upstream'],
         paint: {'circle-radius': 4.5, 'circle-color': ['case', ['==', ['get', 'status'], 1], PAL.carmine, PAL.linen], 'circle-stroke-color': PAL.sepia, 'circle-stroke-width': 1.5}});
       map.addLayer({id: 'ovf-pulse', type: 'circle', source: 'ovf', filter: ['all', ['==', ['get', 'role'], 'upstream'], ['==', ['get', 'status'], 1]],
@@ -406,6 +408,31 @@ function drawMap(d, fit) {
   }
 }
 const rowsShown = d => d.overflows.filter(o => o.role === 'upstream' || o.role === 'direct' || o.listed || ((showCircle || !d.site.on_network) && o.in_circle));
+/* the result as nodes and links: (:Company)-[:OPERATES]->(:Overflow)-[...]->(:BathingWater or :Reach) */
+function graphView(d, main, s) {
+  if (!main.length) return '';
+  const os = main.slice().sort((a, b) => (a.river_m == null ? 1e12 : a.river_m) - (b.river_m == null ? 1e12 : b.river_m)), N = 12, shown = os.slice(0, N);
+  const cos = [...new Set(shown.map(o => o.company || 'Unknown company'))];
+  const rh = 26, top = 42, rows = Math.max(shown.length, cos.length * 1.6), W = 400, H = top + rows * rh + 40 + (os.length > N ? 16 : 0);
+  const yO = i => top + (rows - shown.length) * rh / 2 + i * rh + rh / 2, yC = i => top + (rows - cos.length * 1.6) * rh / 2 + (i + 0.5) * rh * 1.6, yS = top + rows * rh / 2;
+  const cut = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
+  const T = (x, y, t, a, cls) => '<text x="' + x + '" y="' + y + '"' + (a ? ' text-anchor="' + a + '"' : '') + (cls ? ' class="' + cls + '"' : '') + '>' + esc(t) + '</text>';
+  const two = t => { t = cut(t, 30); const i = t.length > 13 ? t.lastIndexOf(' ', 16) : -1; return i > 0 ? [t.slice(0, i), t.slice(i + 1)] : [t]; };
+  const rel = !s.point && d.cap === 25000 ? '-[:DRAINS_TO]->(:BathingWater)' : s.point ? 'walk up FLOWS_TO to (:Reach)' : 'walk up FLOWS_TO to (:BathingWater)';
+  let g = T(4, 14, '(:Company)-[:OPERATES]->(:Overflow)', '', 'h') + T(396, 28, rel, 'end', 'h');
+  shown.forEach((o, i) => {
+    const y = yO(i), yc = yC(cos.indexOf(o.company || 'Unknown company'));
+    g += '<path d="M100 ' + yc + ' C110 ' + yc + ' 104 ' + y + ' 116 ' + y + '" class="e"/>';
+    g += '<path d="M274 ' + y + ' C320 ' + y + ' 330 ' + yS + ' 362 ' + yS + '" class="e"/>';
+    g += '<rect x="116" y="' + (y - 10) + '" width="158" height="20" rx="10" class="o' + (o.status === 1 ? ' sp' : '') + '"/>' + T(124, y + 4, cut(o._n || o.site || '', 25));
+  });
+  cos.forEach((c, i) => { const y = yC(i), ls = two(c); g += '<circle cx="96" cy="' + y + '" r="5" class="c"/>'; ls.forEach((l, j) => g += T(86, y + 4 + (j - (ls.length - 1) / 2) * 12, l, 'end')); });
+  g += '<circle cx="372" cy="' + yS + '" r="11" class="b"/>';
+  two(s.name || (s.point ? 'This point' : '')).forEach((l, j) => g += T(396, yS + 28 + j * 13, l, 'end', 'n'));
+  if (os.length > N) g += T(124, H - 6, '+ ' + (os.length - N) + ' more overflows (nearest ' + N + ' shown)', '', 'k');
+  return '<details class="gv" open><summary>The graph behind this page</summary><p class="small">The nodes and links in the Relate graph that give this answer: the water companies, the overflows they run, and the ' + (s.point ? 'river reach at this point' : 'bathing water') + ' they drain to. Spilling now in red.</p>' +
+    '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Graph of ' + os.length + ' overflows, their companies and this water">' + g + '</svg></details>';
+}
 function renderFacts(d) {
   const s = d.site, up = d.overflows.filter(o => o.role === 'upstream'), dir = d.overflows.filter(o => o.role === 'direct');
   const main = up.concat(dir), hours = main.reduce((a, o) => a + (o.hours || 0), 0);
@@ -429,7 +456,7 @@ function renderFacts(d) {
       const cell = (n, label, cls) => '<div class="' + (cls || '') + '"><b>' + n + '</b><span>' + label + '</span></div>';
       h += '<div class="stats">' + cell(now.length, 'spilling now', now.length ? 'now' : '') + cell(known - now.length, 'not spilling') +
         (off.length ? cell(off.length, 'monitor offline') : '') + (nofeed.length ? cell(nofeed.length, 'no live feed') : '') + '</div>' +
-        '<p class="small">' + (off.length || nofeed.length ? 'Nobody can see whether the ones offline or without a feed are spilling. ' : '') + (d.feed ? 'Water company feeds, checked ' + esc(ago(d.feed.at)) + '.' : '') + '</p>';
+        '<p class="small">' + (off.length || nofeed.length ? 'Nobody can see whether the ones offline or without a feed are spilling. ' : '') + (nofeed.some(o => /Welsh Water/i.test(o.company || '')) ? 'Upstream reads the nine English water companies\' live feeds; Dŵr Cymru Welsh Water, which runs overflows on the English Wye and Dee, is not among them. ' : '') + (d.feed ? 'Water company feeds, checked ' + esc(ago(d.feed.at)) + '.' : '') + '</p>';
     }
     if (d.outside) h += '<p class="warn">' + fmt(d.outside.km) + '\u00a0km of the river above ' + where0 + ' is in ' + esc(d.outside.countries.join(' and ')) + '. The overflow data covers England only, so overflows there are not counted.</p>';
     if (d.point && d.point.alts && d.point.alts.length) h += '<p class="note">A bigger river is close to where you tapped: ' + d.point.alts.map(a => '<a href="' + ptHash(a.lat, a.lon) + '">' + esc(a.name || 'unnamed river') + '</a> (' + fmt(a.snap_m) + '\u00a0m)').join(', ') + '. Tap it if that is where you swim.</p>';
@@ -465,10 +492,10 @@ function renderFacts(d) {
   if (C.length) h += tbl('Listed by the water company, not connected on the river map', C, o => o.circle_m != null ? km(o.circle_m) : here && o.lat != null ? km(metres(here[0], here[1], o.lat, o.lon)) : '', 'Straight line', 'C');
   $('#facts').innerHTML = h;
   const w = d.walk;
-  $('#foot').innerHTML = (w ? '<details><summary>The Cypher behind this page</summary><p class="small">Everything on this page comes from one embedded <a href="https://relatedb.ai" rel="noopener">Relate</a> graph of England\'s rivers: every stretch of river is a node, and FLOWS_TO links follow the water. The walk upstream is one Cypher statement; with the lookups around it, this page took ' + w.statements + ' statements and ' + w.ms + '\u00a0ms, over ' + fmt(w.reaches) + ' river reaches:</p><pre>' + esc(w.cypher) + '</pre>' +
+  $('#foot').innerHTML = (s.on_network ? graphView(d, main, s) : '') + (w ? '<details><summary>The Cypher behind this page</summary><p class="small">Everything on this page comes from one embedded <a href="https://relatedb.ai" rel="noopener">Relate</a> graph of England\'s rivers: every stretch of river is a node, and FLOWS_TO links follow the water. The walk upstream is one Cypher statement; with the lookups around it, this page took ' + w.statements + ' statements and ' + w.ms + '\u00a0ms, over ' + fmt(w.reaches) + ' river reaches:</p><pre>' + esc(w.cypher) + '</pre>' +
       '<p class="small">MAIN is a spanning tree of the river network: each reach\'s link on its longest route to the sea. On a tree the path pattern has exactly one path to each reach above, so it stays small; it then takes in the side channels (SIDE links) it passes, walks the tree above each once, and repeats that four times, keeping every reach once. The same pattern over all the FLOWS_TO links enumerates every path through a braided river and ran out of memory on the Thames. Live status is written into the same graph every 10 minutes' + (d.feed ? ' (last: ' + esc(clock(d.feed.at)) + ', ' + d.feed.sources + ' of 9 company feeds)' : '') + '.</p></details>' : '') +
     '<p class="src">Rivers: OS Open Rivers, contains OS data © Crown copyright and database right. Spill hours: Environment Agency storm overflow returns for 2025. Live status: the water companies\' storm overflow feeds. Bathing waters and classifications: Environment Agency. <a href="#/how">Method and limits</a>.</p>';
-  $('#facts').querySelectorAll('.seg button').forEach(b => b.onclick = () => { if (+b.dataset.cap === cap) return; $('#facts').querySelectorAll('.seg button').forEach(x => x.disabled = true); location.hash = d.P.hash + (+b.dataset.cap === 25000 ? '' : '/' + b.dataset.cap / 1000); });
+  $('#facts').querySelectorAll('.seg button').forEach(b => b.onclick = () => { if (+b.dataset.cap === cap) return; $('#facts').querySelectorAll('.seg button').forEach(x => x.disabled = true); location.replace(d.P.hash + (+b.dataset.cap === 25000 ? '' : '/' + b.dataset.cap / 1000)); });
   $('#facts').querySelectorAll('button[data-more]').forEach(b => b.onclick = () => { d['_all' + b.dataset.more] = true; renderFacts(d); });
   const tc = $('#tc'); if (tc) tc.onclick = () => { showCircle = !showCircle; renderFacts(d); if (map && map.getSource('ovf')) drawMap(d, true); if (innerWidth < 980) $('#map').scrollIntoView({behavior: 'smooth', block: 'start'}); };
   $('#facts').querySelectorAll('tr[data-uid]').forEach(tr => tr.onclick = () => focusRow(tr.dataset.uid, false));

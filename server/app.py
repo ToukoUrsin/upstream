@@ -287,7 +287,7 @@ def ask(body, ip):
         if mem: return 200, dict(mem[0], steps=json.loads(mem[0]['steps']), source='memory-stale')
         return 503, {'error': 'The language model is not answering right now (this demo has a spending cap and a rate limit). Everything else on the page works without it; try again in a minute.'}
     at = time.time()
-    if r.get('failed') or not r['answer'] or not r['steps']: return 200, dict(r, at=at, source='model')     # a failed run, or a reply that read no data (a refusal, an off-topic question), is not remembered
+    if r.get('failed') or not r['answer'] or not any(not s.get('error') for s in r['steps']): return 200, dict(r, at=at, source='model')     # a failed run, or a reply that read no data (a refusal, an off-topic question, only refused queries), is not remembered
     on_db(lambda: S['store'].q(REMEMBER, key=key, ctx=ctxk, text=text, answer=r['answer'], model=r['model'], at=at,
                                 steps=json.dumps(r['steps']), site=site or ''))
     return 200, dict(r, at=at, source='model', stored=not mem)

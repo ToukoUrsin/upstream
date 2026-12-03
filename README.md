@@ -150,7 +150,7 @@ Deployed on Fly.io (one shared-cpu machine, 512 MB, stops when idle). The static
 - The overflow data is England's. Where the river above runs through Wales or Scotland (the Wye, the Dee, the Severn, the Tweed), the page says how many km of it are outside England and that overflows there are not counted.
 - Distance along the river stands in for impact. Dilution, rainfall and travel time are not modelled, and this is not a water test.
 - Coast and estuaries are tidal, so their pages list what drains in nearby rather than "upstream".
-- Live status is as current as each company's feed; offline monitors are counted separately, not as "not spilling". 2025 hours are the companies' returns to the EA.
+- Live status is as current as each company's feed; offline monitors are counted separately, not as "not spilling". Dŵr Cymru Welsh Water's overflows in England (the Wye at Hereford, the Dee at Chester) have no live status here: its feed is not among the nine read. 2025 hours are the companies' returns to the EA.
 - The question box's model can be wrong (see the accuracy check above). Each answer lists the tools it called with their arguments, and the Cypher of every read_cypher call.
 
 ## How it was built

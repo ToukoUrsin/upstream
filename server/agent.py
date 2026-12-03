@@ -167,9 +167,9 @@ class Agent:
             return self.run_db(self.ops['schema'])
         return {'error': 'unknown tool ' + name}
 
-    def chat(self, messages):
-        body = {'model': MODEL, 'messages': messages, 'max_tokens': 900,
-                'tools': [{'type': 'function', 'function': t} for t in TOOLS]}
+    def chat(self, messages, tools=True):
+        body = {'model': MODEL, 'messages': messages, 'max_tokens': 900}
+        if tools: body['tools'] = [{'type': 'function', 'function': t} for t in TOOLS]
         req = urllib.request.Request(BASE + '/chat/completions', data=json.dumps(body).encode(),
                                      headers={'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json', 'User-Agent': 'upstream-demo'})
         for attempt in range(3):     # the relay allows 30 calls a minute: wait out a 429 twice, then give up
@@ -207,4 +207,11 @@ class Agent:
                 steps.append(dict(tool=name, args=args, ms=ms, rows=len(out) if isinstance(out, list) else (len(out.get('overflows', [])) if isinstance(out, dict) and 'overflows' in out else None),
                                   error=out.get('error') if isinstance(out, dict) else None))
                 msgs.append({'role': 'tool', 'tool_call_id': c['id'], 'content': text})
-        return dict(answer='I could not finish that in a few steps. Try asking about one place.', steps=steps, model=model, failed=True)
+        # out of steps: answer from what the tools already returned, without more calls
+        msgs.append({'role': 'user', 'content': 'Stop calling tools. Answer now from the tool results above, following the same rules; if they are not enough, say what is missing.'})
+        try:
+            r = self.chat(msgs, tools=False); m = r['choices'][0]['message']
+            if (m.get('content') or '').strip() and not m.get('tool_calls'):
+                return dict(answer=m['content'].strip(), steps=steps, model=r.get('model') or model)
+        except Exception: pass
+        return dict(answer='I could not finish that in a few steps. Try a narrower question.', steps=steps, model=model, failed=True)
