@@ -27,9 +27,11 @@ The data is a Relate graph database (Cypher):
    MATCH (r:Reach {i: $i})(()<-[:MAIN]-(x:Reach) WHERE x.d_out - r.d_out <= 25000)*(u:Reach) RETURN count(u)
 (:Overflow {uid, site, company, receiving, spills, hours, status, status_since, last_end})-[:SPILLS_INTO {along}]->(:Reach)
    hours/spills: 2025 annual return. status: 1 spilling now, 0 not spilling, -1 monitor offline, null no live feed.
-   status_since and last_end are epoch milliseconds.
+   status_since and last_end are epoch milliseconds: show them with datetime({epochMillis: o.status_since}) in Cypher,
+   never by your own arithmetic. The upstream tools give spilling_since_utc ready to use.
 (:Overflow)-[:HAD]->(:Spill {start, end, first_seen})            spills seen starting in the live feeds
-(:BathingWater {id, name, kind, classification, district})-[:SAMPLED_AT]->(:Reach)
+(:BathingWater {id, name, kind, classification, district})-[:SAMPLED_AT]->(:Reach)   kind: 'river', 'lake', 'coast' or
+   'estuary'. "River bathing waters" means kind 'river' (and 'lake' if the user means inland water): filter on kind.
 (:Overflow)-[:DRAINS_TO {river_m, direct}]->(:BathingWater)    precomputed: the overflow is upstream within 25 km of river,
    or (direct) straight into the sea or estuary within 2 km of a coastal site
 (:Company {name})-[:OPERATES]->(:Overflow)
@@ -54,6 +56,8 @@ How to work:
   live feed (null, live_unknown); for those, nobody knows.
 - The overflow data is England's only. If the river above a place runs through Wales or Scotland (outside_england_km
   above 0, or ctry W or S), say that overflows there are not in the data.
+- Always say how far up the river you looked ("within 25 km of river"); the tools take km up to 50 if asked further.
+- On a tidal river, estuary or beach (tidal: true), say that tides move water both ways there.
 - Answer in at most 3 short sentences of plain English, with the numbers from the tools. Give distances along the river.
   Round hours to whole numbers. Plain text only: no markdown, no asterisks, no lists.
 - If asked whether it is safe to swim: say the data shows sewage spills only, not water tests, rainfall or dilution,
@@ -93,7 +97,7 @@ def guard(statement):
 
 
 def lucene(text):
-    words = re.findall(r"[\w']+", text or '')[:6]
+    words = [w for w in re.findall(r"\w+", text or '') if len(w) > 1][:6]    # "Sheep's Green" -> Sheep* AND Green*
     return ' AND '.join(w + '*' if len(w) > 2 else w for w in words) or '*'
 
 

@@ -56,7 +56,7 @@ RETURN o.uid AS uid, u.i AS reach, u.d_out AS d_out, u.len AS len, sp.along AS a
 '''
 
 
-START = 'UNWIND $ids AS i MATCH (r:Reach {i: i}) OPTIONAL MATCH (r)-[:MAIN]->(p:Reach) RETURN r.i AS i, r.d_out AS d_out, p.i AS parent'
+START = 'UNWIND $ids AS i MATCH (r:Reach {i: i}) OPTIONAL MATCH (r)-[:MAIN]->(p:Reach) RETURN r.i AS i, r.d_out AS d_out, r.len AS len, p.i AS parent'
 
 
 def reaches_upstream(q, starts, cap):
@@ -94,15 +94,24 @@ def _bases(d, down, info, cap):
     return {i: b for i, b in base.items() if d[i] - b <= cap}
 
 
+def _offset(q, reach, along):
+    """Metres from the point at fraction along a reach down to the reach's lower end (d_out counts from there)."""
+    if reach is None or along is None: return 0.0
+    r = q(START, ids=[reach])
+    return r[0]['len'] * (1 - along) if r else 0.0
+
+
 def overflows_upstream(q, starts, cap, site_reach=None, site_along=None):
-    """{overflow uid: metres along the river from the overflow to the start}. On the site's own reach an overflow counts
-    only if it is above the sampling point (along <= site_along + 0.02)."""
-    reach_base = reaches_upstream(q, starts, cap)
+    """{overflow uid: metres along the river from the overflow to the start}. When the start is a point on a reach (a
+    sampling point or a tap), distances are measured from that point, and an overflow on the same reach counts only if
+    it is above it (along <= site_along + 0.02)."""
+    off = _offset(q, site_reach, site_along)
+    reach_base = reaches_upstream(q, starts, cap + off)
     out = {}
     if not reach_base: return out, reach_base
     for r in q(SPILLS, ids=list(reach_base)):
         if r['reach'] == site_reach and site_along is not None and r['along'] > site_along + 0.02: continue
-        m = r['d_out'] - reach_base[r['reach']] + r['len'] * (1 - r['along'])
+        m = max(0.0, r['d_out'] - reach_base[r['reach']] + r['len'] * (1 - r['along']) - off)
         if m <= cap and (r['uid'] not in out or m < out[r['uid']]): out[r['uid']] = round(m)
     return out, reach_base
 
@@ -111,9 +120,11 @@ def upstream_of(q, uids, starts, cap, site_reach=None, site_along=None):
     """{uid: metres along the river} for the given overflows that drain to a start within cap (the far check)."""
     out = {}
     if not uids or not starts: return out
+    off = _offset(q, site_reach, site_along)
     for r in q(DOWN, uids=list(uids), starts=list(starts), cap=float(cap)):
         if r['reach'] == site_reach and r['start'] == site_reach and site_along is not None and r['along'] > site_along + 0.02: continue
-        if r['uid'] not in out or r['m'] < out[r['uid']]: out[r['uid']] = round(r['m'])
+        m = max(0.0, r['m'] - (off if r['start'] == site_reach else 0))
+        if r['uid'] not in out or m < out[r['uid']]: out[r['uid']] = round(m)
     return out
 
 

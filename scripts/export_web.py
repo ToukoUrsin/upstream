@@ -30,14 +30,35 @@ print('sites', len(rows), 'live map', sum(1 for l in live if l.get('overflow')))
 import urllib.request, time
 from collections import defaultdict
 from queries import decode_polyline
+# one entry per river: a reach joins the next reach of the same name downstream of it, so a river stays one entry across
+# weirs and reservoirs while two rivers that share a name (the Derbyshire and the Yorkshire Derwent) stay apart
+reach = {r['i']: r for r in s.q("MATCH (r:Reach) WHERE r.name IS NOT NULL AND r.name <> '' RETURN r.i AS i, r.name AS name, r.root AS root, r.len AS len, r.d_out AS d_out, r.line AS line, r.ctry AS ctry")}
+nxt = defaultdict(list)
+for l in s.q('MATCH (a:Reach)-[:FLOWS_TO]->(b:Reach) RETURN a.i AS a, b.i AS b'): nxt[l['a']].append(l['b'])
+parent = {i: i for i in reach}
+def find(i):
+    while parent[i] != i: parent[i] = parent[parent[i]]; i = parent[i]
+    return i
+for a in reach:      # down to the next reach of the same name within 30 links (past weirs, reservoirs, braids and lock cuts)
+    front, seen = list(nxt[a]), set()
+    for _ in range(30):
+        nf = []
+        for c in front:
+            if c in seen: continue
+            seen.add(c)
+            if c in reach and reach[c]['name'] == reach[a]['name']: parent[find(a)] = find(c); continue
+            nf += nxt[c]
+        front = nf
+        if not front: break
 groups = defaultdict(list)
-for r in s.q("MATCH (r:Reach) WHERE r.name IS NOT NULL AND r.name <> '' RETURN r.name AS name, r.root AS root, r.len AS len, r.up_km AS up, r.line AS line, r.ctry AS ctry"):
-    groups[(r['name'], r['root'])].append(r)
+for i, r in reach.items(): groups[find(i)].append(r)
 riv = []
-for (name, root), rs in groups.items():
+for rs in groups.values():
+    name = rs[0]['name']
     if sum(x['len'] for x in rs) < 3000 or not any(x['ctry'] == 'E' for x in rs): continue
     pts = [p for x in rs for p in decode_polyline(x['line'])]
-    end = max(rs, key=lambda x: x['up'] or 0)
+    end = min(rs, key=lambda x: x['d_out'])          # the lowest reach: where the river ends
+    root = end['root']
     e = decode_polyline(end['line'])[-1]
     riv.append([name, '', root, round(sum(x['len'] for x in rs) / 1000), round(min(p[0] for p in pts), 4), round(min(p[1] for p in pts), 4),
                 round(max(p[0] for p in pts), 4), round(max(p[1] for p in pts), 4), e])

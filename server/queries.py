@@ -73,6 +73,34 @@ def decode_polyline(s):
     return pts
 
 
+def encode_polyline(pts):
+    out, plat, plon = [], 0, 0
+    for lon, lat in pts:
+        la, lo = round(lat * 1e5), round(lon * 1e5)
+        for d in (la - plat, lo - plon):
+            v = ~(d << 1) if d < 0 else d << 1
+            while v >= 0x20: out.append(chr((0x20 | (v & 0x1f)) + 63)); v >>= 5
+            out.append(chr(v + 63))
+        plat, plon = la, lo
+    return ''.join(out)
+
+
+def cut_line(s, along):
+    """The part of an encoded line from its upper end to the fraction along (the river above a point on it)."""
+    pts = decode_polyline(s)
+    if len(pts) < 2 or along >= 1: return s
+    lat0 = pts[0][1]; kx = 111320 * math.cos(math.radians(lat0)); ky = 110540
+    seg = [math.hypot((pts[k + 1][0] - pts[k][0]) * kx, (pts[k + 1][1] - pts[k][1]) * ky) for k in range(len(pts) - 1)]
+    goal, acc, out = max(0.0, along) * sum(seg), 0.0, [pts[0]]
+    for k, L in enumerate(seg):
+        if acc + L >= goal:
+            t = (goal - acc) / L if L else 0
+            out.append((pts[k][0] + t * (pts[k + 1][0] - pts[k][0]), pts[k][1] + t * (pts[k + 1][1] - pts[k][1])))
+            break
+        out.append(pts[k + 1]); acc += L
+    return encode_polyline(out if len(out) > 1 else out * 2)
+
+
 def nearest_on_line(pts, lon, lat):
     """(metres to the line, fraction along it, (lon, lat) of the nearest point) on a local flat projection."""
     kx = 111320 * math.cos(math.radians(lat)); ky = 110540
@@ -145,8 +173,13 @@ class Store:
     def overflows(self, uids):
         return self.q(OVERFLOWS, uids=list(uids))
 
-    def lines(self, reach_ids):
-        return self.q(LINES, ids=list(reach_ids))
+    def lines(self, reach_ids, cut=None):
+        """Each reach's line; cut = (reach, along) keeps only the part of that reach above the point."""
+        rows = [dict(r) for r in self.q(LINES, ids=list(reach_ids))]
+        if cut and cut[1] is not None:
+            for r in rows:
+                if r['i'] == cut[0]: r['line'] = cut_line(r['line'], cut[1])
+        return rows
 
     def snap_point(self, lon, lat, radius=600.0):
         """The river reach nearest a clicked point, how far along it the point sits, and up to two bigger rivers nearby
@@ -165,7 +198,7 @@ class Store:
             seen.add(key)
             alts.append(dict(name=r2['name'], snap_m=round(d2), up_km=r2['up_km'], lon=round(p2[0], 5), lat=round(p2[1], 5)))
             if len(alts) == 2: break
-        return dict(i=r['i'], name=r['name'], form=r['form'], along=round(along, 3), snap_m=round(d), up_km=r['up_km'], ctry=r['ctry'], alts=alts)
+        return dict(i=r['i'], name=r['name'], form=r['form'], along=round(along, 3), snap_m=round(d), lon=round(p[0], 5), lat=round(p[1], 5), up_km=r['up_km'], ctry=r['ctry'], alts=alts)
 
     def walk_point(self, reach, along, cap):
         return walk.overflows_upstream(self.q, [reach], cap, reach, along)

@@ -7,8 +7,8 @@
    "reaches_exact": 40796,
    "reaches_missing": 0,
    "reaches_extra": 0,
-   "ms_one_statement": 7.5,
-   "ms_by_hops": 4.1,
+   "ms_one_statement": 7.4,
+   "ms_by_hops": 3.9,
    "hop_statements": 18.5,
    "worst_ms": 48,
    "differ": []
@@ -19,10 +19,10 @@
    "reaches_exact": 71880,
    "reaches_missing": 0,
    "reaches_extra": 0,
-   "ms_one_statement": 8.3,
-   "ms_by_hops": 5.3,
+   "ms_one_statement": 8.4,
+   "ms_by_hops": 5.1,
    "hop_statements": 21.9,
-   "worst_ms": 54,
+   "worst_ms": 58,
    "differ": []
   }
  },

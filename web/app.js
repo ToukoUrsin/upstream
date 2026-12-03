@@ -41,7 +41,7 @@ function since(ms) {
   const h = (Date.now() - ms) / 3.6e6;
   return h < 1 ? 'for ' + Math.max(1, Math.round(h * 60)) + ' min' : h < 48 ? 'for ' + Math.round(h) + ' h' : 'since ' + new Date(ms).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
 }
-function liveText(o) { return o.status === 1 ? 'spilling' : o.status === 0 ? 'no' : o.status === -1 ? 'monitor offline' : 'no feed'; }
+function liveText(o) { return o.status === 1 ? 'spilling' : o.status === 0 ? 'not spilling' : o.status === -1 ? 'offline' : 'no feed'; }
 function norm(s) { return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' '); }
 
 /* ---------- home ---------- */
@@ -77,8 +77,9 @@ async function places(q) {
   let out = [];
   try {
     const m = t.match(PC);
-    if (m && m[2]) { const r = await (await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(t))).json(); if (r.result) out = [{name: r.result.postcode, area: r.result.admin_district, lat: r.result.latitude, lon: r.result.longitude}]; }
-    else if (m) { const r = await (await fetch('https://api.postcodes.io/outcodes/' + encodeURIComponent(t))).json(); if (r.result) out = [{name: r.result.outcode, area: (r.result.admin_district || []).slice(0, 2).join(', '), lat: r.result.latitude, lon: r.result.longitude}]; }
+    if (m && m[2]) { const r = await (await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(t))).json(); if (r.result) out = [{name: r.result.postcode, area: r.result.admin_district, lat: r.result.latitude, lon: r.result.longitude, country: r.result.country}]; }
+    else if (m) { const r = await (await fetch('https://api.postcodes.io/outcodes/' + encodeURIComponent(t))).json(); if (r.result) out = [{name: r.result.outcode, area: (r.result.admin_district || []).slice(0, 2).join(', '), lat: r.result.latitude, lon: r.result.longitude, country: (r.result.country || []).includes('England') ? 'England' : (r.result.country || [])[0]}]; }
+    else if (t.match(/^[A-Za-z]{1,2}\d[A-Za-z\d]?\s*\d[A-Za-z]?$/)) { const r = await (await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(t) + '/autocomplete')).json(); if (r.result && r.result.length) return places(r.result[0]); }
     else {
       const r = await (await fetch('https://api.postcodes.io/places?limit=40&q=' + encodeURIComponent(t))).json();
       const rank = {City: 0, Town: 1, 'Suburban Area': 2, Village: 3, Hamlet: 4}, lt = t.toLowerCase();
@@ -99,6 +100,7 @@ function riverHits(q) {
 const ptHash = (lat, lon) => '#/p/' + lat.toFixed(5) + ',' + lon.toFixed(5);
 function renderResults() {
   const q = $('#q').value.trim();
+  $('#hint').hidden = !!q && !pin;
   if (!q) { $('#results').innerHTML = ''; $('#list').hidden = false; return; }
   $('#list').hidden = true;
   const hits = siteHits(q).slice(0, 12);
@@ -106,7 +108,7 @@ function renderResults() {
   if (hits.length) h += '<h3>Bathing waters</h3><ul>' + hits.map(s => '<li><a href="#/s/' + encodeURIComponent(s.id) + '"><span class="n">' + esc(s.name) + '</span><span class="d">' + esc(s.district || '') + '</span></a></li>').join('') + '</ul>';
   const rv = riverHits(q);
   if (rv.length) h += '<h3>Rivers</h3><ul>' + rv.map((r, k) => '<li><a href="#/" data-river="' + k + '"><span class="n">' + esc(r[0]) + '</span><span class="d">' + esc([r[1] ? 'ends in ' + r[1] : '', fmt(r[3]) + ' km'].filter(Boolean).join(' · ')) + '</span></a></li>').join('') + '</ul>';
-  if (PLACES.length) h += '<h3>Places</h3><ul>' + PLACES.map(p => '<li><a href="' + ptHash(p.lat, p.lon) + '" data-place="1"><span class="n">' + esc(p.name) + '</span><span class="d">' + esc(p.area || '') + '</span></a></li>').join('') + '</ul>';
+  if (PLACES.length) h += '<h3>Places</h3><ul>' + PLACES.map(p => p.country && p.country !== 'England' ? '<li class="out"><span class="n">' + esc(p.name) + '</span><span class="d">' + esc(p.country) + ': outside England, where the overflow data stops</span></li>' : '<li><a href="' + ptHash(p.lat, p.lon) + '" data-place="1"><span class="n">' + esc(p.name) + '</span><span class="d">' + esc(p.area || '') + '</span></a></li>').join('') + '</ul>';
   if (!h) h = '<p class="empty">Nothing matches “' + esc(q) + '” yet. Try a bathing water, river, town or postcode, or tap a river on the map.</p>';
   $('#results').innerHTML = h;
   $('#results').querySelectorAll('a[data-place]').forEach(a => a.onclick = e => { e.preventDefault(); const [lat, lon] = a.getAttribute('href').slice(4).split(',').map(Number); goPlace(lat, lon, a.querySelector('.n').textContent); });
@@ -119,18 +121,20 @@ function setPin(lon, lat, label) {
   const el = document.createElement('div'); el.className = 'pin'; el.innerHTML = '<span>' + esc(label || '') + '</span>';
   pin = new maplibregl.Marker({element: el, anchor: 'bottom'}).setLngLat([lon, lat]).addTo(map);
 }
-function goPlace(lat, lon, label) {
-  // a place is a map view: show it and let the swimmer tap their stretch of river
+// a place or a river is a map view with its own link (#/at/bbox/label[/pin]), so back, reload and sharing keep it
+const f4 = x => (+x).toFixed(4);
+function goPlace(lat, lon, label) { location.hash = '#/at/' + [lon - 0.03, lat - 0.018, lon + 0.03, lat + 0.018].map(f4).join(',') + '/' + encodeURIComponent(label) + '/pin'; }
+function goRiver(r) { location.hash = '#/at/' + [r[4], r[5], r[6], r[7]].map(f4).join(',') + '/' + encodeURIComponent(r[0]); }
+function showAt(b, label, withPin) {
   view = 'home';
-  ensureMap().then(() => { setPin(lon, lat, label); map.flyTo({center: [lon, lat], zoom: 13, duration: 600}); });
-  $('#hint').innerHTML = '<b>Now tap the river where you swim.</b>';
-  $('#map').scrollIntoView({block: 'start', behavior: 'smooth'});
-}
-function goRiver(r) {
-  view = 'home';
-  ensureMap().then(() => { setPin(null); map.fitBounds([[r[4], r[5]], [r[6], r[7]]], {padding: 30, maxZoom: 13, duration: 600}); });
-  $('#hint').innerHTML = '<b>' + esc(r[0]) + ': now tap the river where you swim.</b>';
-  $('#map').scrollIntoView({block: 'start', behavior: 'smooth'});
+  ensureMap().then(() => {
+    map.resize();
+    if (withPin) setPin((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, label); else setPin(null);
+    map.fitBounds([[b[0], b[1]], [b[2], b[3]]], {padding: 30, maxZoom: 13, duration: 0});
+  });
+  $('#hint').hidden = false;
+  $('#hint').innerHTML = '<b>' + (withPin ? '' : esc(label) + ': ') + 'now tap the river where you swim.</b> The blue lines on the map are rivers.';
+  $('#map').scrollIntoView({block: 'start'});
 }
 function renderList() {
   let html = '';
@@ -143,7 +147,14 @@ function renderList() {
 }
 $('#q').addEventListener('focus', loadRivers, {once: true});
 $('#q').addEventListener('input', () => { loadRivers().then(renderResults); renderResults(); clearTimeout(placeT); placeT = setTimeout(() => places($('#q').value).then(renderResults), 250); });
-$('#q').addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const a = $('#results a'); if (a) a.click(); });
+$('#q').addEventListener('keydown', async e => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  let a = $('#results a');
+  if (!a && $('#q').value.trim().length >= 3) { clearTimeout(placeT); await places($('#q').value); renderResults(); a = $('#results a'); }
+  if (a) a.click();
+});
+$('#q').addEventListener('focus', () => { if (innerWidth < 720) setTimeout(() => $('#q').scrollIntoView({block: 'start', behavior: 'smooth'}), 300); });
 
 /* ---------- question box ---------- */
 const ASKS = {
@@ -168,8 +179,8 @@ function askBox(el, kind, ctx, key) {
     catch (e) { d = {error: 'Couldn\'t reach the server. Try again.'}; }
     busy = false; btn.disabled = false;
     if (d.error) { out.innerHTML = '<div class="answer"><p>' + esc(d.error) + '</p></div>'; return; }
-    const src = d.source === 'model' ? 'Answered just now by ' + esc(d.model) + ', using the tools below on the graph.' :
-      d.source === 'memory' ? 'Asked here ' + esc(ago(d.at)) + '; this answer came back from the graph\'s memory without calling the model.' :
+    const src = d.source === 'model' ? 'Answered just now by the AI agent (' + esc(d.model) + ') from the graph. Its queries are below.' :
+      d.source === 'memory' ? 'Stored answer from ' + esc(ago(d.at)) + ', read back from the graph without calling the model.' :
       'The model is unavailable right now, so this is the last answer the graph stored for this question (' + esc(clock(d.at)) + ').';
     const steps = (d.steps || []).map(s => '<li><b>' + esc(s.tool) + '</b> ' + (s.tool === 'read_cypher' ? '<pre>' + esc(s.args.statement) + '</pre>' : '<code>' + esc(JSON.stringify(s.args)) + '</code>') +
       ' <span class="small">' + s.ms + ' ms' + (s.rows != null ? ' · ' + s.rows + ' rows' : '') + (s.error ? ' · refused: ' + esc(s.error) : '') + '</span></li>').join('');
@@ -204,7 +215,7 @@ function ensureMap() {
     map.addControl({onAdd() { const d = document.createElement('div'); d.className = 'maplibregl-ctrl mapkey'; d.innerHTML = '<span><i class="k-sp"></i>Overflow spilling upstream now</span><span><i class="k-bw"></i>Bathing water</span>'; return d; }, onRemove() {}}, 'top-left');
     map.on('load', () => {
       const set = (id, p, v) => { if (map.getLayer(id)) map.setPaintProperty(id, p, v); };
-      set('background', 'background-color', PAL.linen); set('water', 'fill-color', PAL.water); set('waterway', 'line-color', '#A9BFCB');
+      set('background', 'background-color', PAL.linen); set('water', 'fill-color', PAL.water); set('waterway', 'line-color', '#7E9FB4');
       set('park', 'fill-color', '#EAE5D6'); set('landcover_wood', 'fill-color', '#E8E3D3'); set('landuse_residential', 'fill-color', '#EEE8DA'); set('building', 'fill-color', '#E6DECD');
       for (const l of map.getStyle().layers) {
         if (l.type === 'symbol' && l.paint && 'text-color' in (l.paint || {})) map.setPaintProperty(l.id, 'text-color', '#5E5342');
@@ -223,7 +234,7 @@ function ensureMap() {
         paint: {'circle-radius': 10, 'circle-color': PAL.carmine, 'circle-opacity': .25, 'circle-stroke-width': 0}});
       map.addLayer({id: 'ovf-up', type: 'circle', source: 'ovf', filter: ['==', ['get', 'role'], 'upstream'],
         paint: {'circle-radius': ['interpolate', ['linear'], ['sqrt', ['coalesce', ['get', 'hours'], 0]], 0, 4, 10, 6, 40, 9],
-                'circle-color': PAL.carmine, 'circle-stroke-color': PAL.paper, 'circle-stroke-width': 1.5}});
+                'circle-color': ['case', ['==', ['get', 'status'], 1], PAL.carmine, PAL.ink], 'circle-stroke-color': PAL.paper, 'circle-stroke-width': 1.5}});
       map.addLayer({id: 'site', type: 'circle', source: 'site', paint: {'circle-radius': 8, 'circle-color': PAL.paper, 'circle-stroke-color': PAL.ink, 'circle-stroke-width': 3}});
       for (const id of ['ovf-up', 'ovf-other', 'sites']) {
         map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer');
@@ -320,7 +331,8 @@ async function openPlace(kind, arg) {
     if (!r.ok) throw new Error(d.error || r.status);
   } catch (e) {
     if (my !== req) return;
-    if (kind === 'p') $('#h-site').textContent = 'Couldn\'t trace this river';
+    if (kind === 'p') $('#h-site').textContent = /England/.test(e.message) ? 'Outside England' : 'Couldn\'t trace this river';
+    if (/England/.test(e.message)) { $('#facts').innerHTML = '<p>' + esc(e.message) + ' <a href="#/">Back to the map</a>.</p>'; $('#ask-site').innerHTML = ''; return; }
     $('#facts').innerHTML = '<p>' + esc(e.message) + '.</p><button class="retry" type="button" id="retry">Try again</button>';
     $('#retry').onclick = () => openPlace(kind, arg);
     return;
@@ -331,8 +343,11 @@ async function openPlace(kind, arg) {
     const p = d.point;
     d.site = {kind: 'river', lon: p.lon, lat: p.lat, on_network: !!p.river || p.river === '', point: true};
     if (p.river == null) d.site.on_network = false;
-    $('#h-site').textContent = p.river == null ? 'No river here' : p.river ? p.river : 'An unnamed stream';
-    $('#meta').textContent = p.river == null ? 'Nothing on the river map within 600\u00a0m. Tap closer to a blue river line.' : 'The point you chose, ' + fmt(p.snap_m) + '\u00a0m from the ' + (p.form === 'lake' ? 'lake' : 'river') + ' line' + (p.country && p.country !== 'England' ? ', in ' + p.country : '');
+    if (p.river == null && p.country && p.country !== 'England') $('#ask-site').innerHTML = '';
+    $('#h-site').textContent = p.river == null ? (p.country && p.country !== 'England' ? 'Outside England' : 'No river here') : p.river ? p.river : 'An unnamed stream';
+    if (p.river == null && p.country && p.country !== 'England') $('#meta').textContent = 'This point is in ' + p.country + ', outside England. The storm overflow data covers England only.';
+    else if (p.river == null) $('#meta').innerHTML = 'Nothing on the river map within 600\u00a0m of the point you chose.' + (p.nearest ? ' The nearest mapped river is <a href="' + ptHash(p.nearest.lat, p.nearest.lon) + '">' + esc(p.nearest.name || 'an unnamed stream') + '</a>, ' + fmt(p.nearest.snap_m) + '\u00a0m away.' : '');
+    else $('#meta').textContent = p.river == null ? '' : 'The point you chose, ' + fmt(p.snap_m) + '\u00a0m from the ' + (p.form === 'lake' ? 'lake' : 'river') + ' line' + (p.country && p.country !== 'England' ? ', in ' + p.country : '');
   }
   current = d;
   renderFacts(d);
@@ -347,14 +362,15 @@ function drawMap(d, fit) {
   const circ = showCircle || !s.on_network;
   map.getSource('circle').setData(fc(circ ? [{type: 'Feature', geometry: {type: 'LineString', coordinates: circlePoly(s.lon, s.lat, 5000)}}] : []));
   const shown = rowsShown(d);
-  map.getSource('ovf').setData(fc(shown.map(o => ({type: 'Feature', properties: {uid: o.uid, role: o.role === 'direct' ? 'upstream' : o.role, status: o.status, hours: o.hours},
+  if (map.getLayer('sites')) map.setLayoutProperty('sites', 'visibility', 'none');
+  map.getSource('ovf').setData(fc(shown.map(o => ({type: 'Feature', properties: {uid: o.uid, role: o.role === 'direct' ? 'upstream' : o.role, status: o.status ?? -9, hours: o.hours ?? 0},
     geometry: {type: 'Point', coordinates: [o.lon, o.lat]}}))));
   if (fit) {
     const b = new maplibregl.LngLatBounds([s.lon, s.lat], [s.lon, s.lat]);
     for (const o of d.overflows) if (o.role === 'upstream' || o.role === 'direct') b.extend([o.lon, o.lat]);
     if (circ) circlePoly(s.lon, s.lat, 5000).forEach(p => b.extend(p));
     if (b.getNorthEast().lng - b.getSouthWest().lng < 0.02) map.jumpTo({center: [s.lon, s.lat], zoom: 12.5});
-    else map.fitBounds(b, {padding: {top: 40, bottom: 30, left: 30, right: 50}, maxZoom: 13, duration: 0});
+    else map.fitBounds(b, {padding: {top: 50, bottom: 60, left: 40, right: 60}, maxZoom: 13, duration: 0});
   }
 }
 const rowsShown = d => d.overflows.filter(o => o.role === 'upstream' || o.role === 'direct' || o.listed || ((showCircle || !d.site.on_network) && o.in_circle));
@@ -385,14 +401,14 @@ function renderFacts(d) {
     }
     if (d.outside) h += '<p class="warn">' + fmt(d.outside.km) + '\u00a0km of the river above ' + where0 + ' is in ' + esc(d.outside.countries.join(' and ')) + '. The overflow data covers England only, so overflows there are not counted.</p>';
     if (d.point && d.point.alts && d.point.alts.length) h += '<p class="note">A bigger river is close to where you tapped: ' + d.point.alts.map(a => '<a href="' + ptHash(a.lat, a.lon) + '">' + esc(a.name || 'unnamed river') + '</a> (' + fmt(a.snap_m) + '\u00a0m)').join(', ') + '. Tap it if that is where you swim.</p>';
-    if (s.kind === 'coast' || s.kind === 'estuary') h += '<p class="note">Tides move water both ways here, so read this as what reaches this water, not a verdict on the beach.</p>';
+    if (s.kind === 'coast' || s.kind === 'estuary' || (d.point && d.point.form === 'tidalRiver')) h += '<p class="note">Tides move water both ways here, so read this as what reaches this water from upstream, not a verdict on the water itself.</p>';
     if (d.broken && d.broken.length) h += '<p class="warn">The water company links <b>' + d.broken.length + '</b> overflow' + (d.broken.length === 1 ? '' : 's') + ' to this bathing water that the river map does not connect to it (listed at the end). Either the map has a gap here or the company\'s list is wrong, so check ' + (d.broken.length === 1 ? 'it' : 'them') + ' too.</p>';
     h += '<div class="seg" role="group" aria-label="How far upstream">' + [10000, 25000, 50000].map(c => '<button type="button" data-cap="' + c + '" aria-pressed="' + (c === d.cap) + '">' + c / 1000 + '\u00a0km</button>').join('') + '</div><div class="small">How far up the river to look</div>';
   }
   const A = d.overflows.filter(o => o.role === 'upstream' || o.role === 'direct' || ((showCircle || !s.on_network) && o.in_circle && o.role !== 'upstream_far' && !o.listed));
   const B = s.on_network ? d.overflows.filter(o => o.role === 'upstream_far' && (o.listed || showCircle)) : [];
   const C = d.overflows.filter(o => o.listed && o.role !== 'upstream' && o.role !== 'direct' && o.role !== 'upstream_far');
-  if (A.length || !s.on_network) h += !s.on_network ? (A.length ? '<div class="key"><span><i class="k-no"></i>Overflow within 5\u00a0km</span></div>' : '') : '<div class="key"><span><i class="k-river"></i>River upstream</span><span><i class="k-up"></i>Overflow draining here, sized by 2025 hours</span>' + (showCircle ? '<span><i class="k-no"></i>In the circle, not draining here</span>' : '') + '</div>';
+  if (A.length || !s.on_network) h += !s.on_network ? (A.length ? '<div class="key"><span><i class="k-no"></i>Overflow within 5\u00a0km</span></div>' : '') : '<div class="key"><span><i class="k-river"></i>River upstream</span><span><i class="k-up"></i>Draining here, spilling now</span><span><i class="k-dr"></i>Draining here, not spilling; sized by 2025 hours</span>' + (showCircle ? '<span><i class="k-no"></i>In the circle, not draining here</span>' : '') + '</div>';
   if (s.on_network && (s.kind === 'river' || s.kind === 'lake')) {
     h += '<div class="circle"><p>A 5\u00a0km circle, the usual way to ask “what\'s near my swim spot”, would flag <b>' + circ.length + '</b> overflow' + (circ.length === 1 ? '' : 's') + ' here. ' +
       (nc ? '<b>' + nc + '</b> ' + (nc === 1 ? 'sits downstream or on a river that can\'t' : 'sit downstream or on rivers that can\'t') + ' flow here' + (um ? ' and ' + um + ' on streams the river map doesn\'t hold' : '') + '. ' : um ? um + (um === 1 ? ' sits on a stream' : ' sit on streams') + ' the river map doesn\'t hold. ' : '') +
@@ -488,11 +504,16 @@ function route() {
     show('site'); view = 'site'; req++; current = null;
     $('#h-site').textContent = 'Not found'; $('#meta').textContent = ''; $('#ask-site').innerHTML = $('#foot').innerHTML = '';
     $('#facts').innerHTML = '<p>This link doesn\'t point to a bathing water or a place on the map. <a href="#/">See all swim spots</a>.</p>';
+  } else if (/^#\/at\//.test(h)) {
+    const a = h.match(/^#\/at\/(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\/([^/]*)(\/pin)?$/);
+    show('home'); req++; current = null; cap = 25000;
+    if (a) showAt(a.slice(1, 5).map(Number), decodeURIComponent(a[5]), !!a[6]); else location.hash = '#/';
   } else if (h === '#/how') { show('how'); view = 'how'; document.title = 'How this was measured · Upstream'; renderHow(); window.scrollTo(0, 0); }
   else {
     show('home'); view = 'home'; req++; current = null; cap = 25000;
     document.title = 'Upstream: what drains into your swim spot';
-    ensureMap().then(() => { map.resize(); clearOverlay(); if (!$('#q').value) setPin(null); }).catch(() => { $('#map').innerHTML = '<p class="note">The map could not load. Search below instead.</p>'; });
+    $('#hint').textContent = 'Or tap any river on the map.'; $('#hint').hidden = !!$('#q').value;
+    ensureMap().then(() => { map.resize(); clearOverlay(); setPin(null); if (map.getLayer('sites')) map.setLayoutProperty('sites', 'visibility', 'visible'); }).catch(() => { $('#map').innerHTML = '<p class="note">The map could not load. Search below instead.</p>'; });
     if (Date.now() - nowAt > 5 * 60e3) loadNow();
   }
 }

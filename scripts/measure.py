@@ -50,8 +50,9 @@ for x in inland:
     if li:
         c5 = s.circle(x, 5000)
         listed_tot += len(li); listed_up += len(li & set(up_any)); listed_up_cap += len(li & set(up))
-        listed_circle_not_up += sum(1 for u in li if u in c5 and c5[u]['on_river'] and u not in up_any)
-        listed_unmapped += sum(1 for u in li if u not in up_any and not (u in c5 and c5[u]['on_river']))
+        hours(li)            # loads info; the same split the app makes: on a mapped river but not upstream, or not on one
+        listed_circle_not_up += sum(1 for u in li if u not in up_any and info.get(u, {}).get('river') is not None)
+        listed_unmapped += sum(1 for u in li if u not in up_any and info.get(u, {}).get('river') is None)
     per_site.append(row)
 
 c5 = agg[5000]

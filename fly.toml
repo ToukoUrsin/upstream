@@ -1,5 +1,6 @@
 app = "hk-relate"
 primary_region = "lhr"
+swap_size_mb = 512
 
 [build]
 
@@ -21,4 +22,3 @@ primary_region = "lhr"
   size = "shared-cpu-1x"
   memory = "512mb"
 
-swap_size_mb = 512

@@ -94,7 +94,8 @@ def _site(sid, cap):
     circle, listed = st.circle(site, 5000), st.listed(site)
     far = st.far(sid, [u for u in set(circle) | listed if u not in up and u not in direct]) if on_network else {}
     rows = rows_for(st, set(up) | set(circle) | set(direct) | listed, up, circle, direct, listed, far, on_network)
-    lines = st.lines(base)
+    _, sreach, salong = st.starts(sid)
+    lines = st.lines(base, cut=(sreach, salong))
     # the company says these drain here, the river map says they cannot: a break in the map, or a wrong list
     broken = [r['uid'] for r in rows if r['listed'] and r['role'] == 'not_connected']
     return dict(site=dict(id=site['id'], name=site['name'], kind=site['kind'], classification=site['classification'], district=site['district'],
@@ -110,13 +111,16 @@ def _point(lat, lon, cap):
     circle = st.circle_at(lon, lat, 5000)
     if snap is None:
         rows = rows_for(st, set(circle), {}, circle, {}, set(), {}, False)
-        return dict(point=dict(lat=lat, lon=lon, river=None), cap=cap, overflows=rows, lines=[], walk=None, broken=[], feed=feed(),
+        near = st.snap_point(lon, lat, radius=5000.0)
+        nearest = dict(name=near['name'], lon=near.get('lon'), lat=near.get('lat'), snap_m=near['snap_m']) if near and near.get('lon') is not None else None
+        country = NAMES.get(near['ctry'], 'England') if near else 'England'
+        return dict(point=dict(lat=lat, lon=lon, river=None, nearest=nearest, country=country), cap=cap, overflows=rows, lines=[], walk=None, broken=[], feed=feed(),
                     query_ms=round((time.perf_counter() - t0) * 1000))
     up, base = st.walk_point(snap['i'], snap['along'], cap)
     w = walk_info(st, n0, base, t0)
     far = st.far_point(snap['i'], snap['along'], [u for u in circle if u not in up])
     rows = rows_for(st, set(up) | set(circle), up, circle, {}, set(), far, True)
-    lines = st.lines(base)
+    lines = st.lines(base, cut=(snap['i'], snap['along']))
     return dict(point=dict(lat=lat, lon=lon, river=snap['name'], form=snap['form'], snap_m=snap['snap_m'], reach=snap['i'],
                            country=NAMES.get(snap['ctry'], 'England'), alts=snap['alts']),
                 cap=cap, overflows=rows, lines=[[l['i'], l['line']] for l in lines], walk=w, outside=outside(lines), broken=[], feed=feed(),
@@ -145,6 +149,10 @@ RETURN labels(node)[0] AS type, node.id AS id, node.uid AS uid, coalesce(node.na
        node.company AS company, node.district AS district, node.kind AS kind LIMIT 8'''
 
 
+def _utc(ms):
+    return time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(ms / 1000)) if ms else None
+
+
 def compact(d, km):
     if d is None: return {'error': 'no such bathing water'}
     up = [r for r in d['overflows'] if r['role'] in ('upstream', 'direct')]
@@ -153,14 +161,14 @@ def compact(d, km):
     return dict(place=head.get('name') or head.get('river'), river=head.get('river'), km=km,
                 overflows_upstream=len(up), hours_2025=round(sum(r['hours'] or 0 for r in up)),
                 live_unknown=sum(1 for r in up if r['status'] is None), outside_england_km=(d.get('outside') or {}).get('km', 0),
-                spilling_now=[dict(site=r['site'], company=r['company'], river_km=round((r['river_m'] or 0) / 1000, 1), since_ms=r['status_since']) for r in up if r['status'] == 1],
+                spilling_now=[dict(site=r['site'], company=r['company'], river_km=round((r['river_m'] or 0) / 1000, 1), spilling_since_utc=_utc(r['status_since'])) for r in up if r['status'] == 1],
                 monitors_offline=sum(1 for r in up if r['status'] == -1),
                 nearest=[dict(site=r['site'], company=r['company'], river_km=round((r['river_m'] or 0) / 1000, 1), hours_2025=r['hours'], spills_2025=r['spills'], now=st(r['status'])) for r in up[:12]],
                 most_hours=[dict(site=r['site'], company=r['company'], river_km=round((r['river_m'] or 0) / 1000, 1), hours_2025=r['hours'], spills_2025=r['spills'], now=st(r['status']))
                             for r in sorted(up, key=lambda r: -(r['hours'] or 0))[:5]],
                 companies=sorted({r['company'] for r in up if r['company']}),
                 company_listed_not_connected=len(d.get('broken') or []),
-                feed_checked_epoch_s=(d.get('feed') or {}).get('at'))
+                feed_checked_utc=_utc(((d.get('feed') or {}).get('at') or 0) * 1000), tidal=(head.get('form') == 'tidalRiver' or head.get('kind') in ('coast', 'estuary')))
 
 
 def t_cypher(statement, params):
@@ -192,6 +200,7 @@ FOREACH (_ IN CASE WHEN b IS NULL THEN [] ELSE [1] END | CREATE (x)-[:ABOUT]->(b
 RECALL = '''MATCH (x:Question {key: $key, ctx: $ctx}) RETURN x.answer AS answer, x.model AS model, x.at AS at, x.steps AS steps
 ORDER BY x.at DESC LIMIT 1'''
 LIVE_Q = re.compile(r'\b(now|right now|currently|current|today|tonight|live|at the moment|spilling|is it safe)\b', re.I)
+LIVE_A = re.compile(r'\b(spilling now|now spilling|right now|currently|at the moment|live (check|status|feed)|monitors? (is |are )?offline|not spilling|reported spilling|are spilling|is spilling)\b', re.I)
 BOOTED = time.time()
 hits = collections.defaultdict(list)
 
@@ -216,9 +225,10 @@ def ask(body, ip):
     key = re.sub(r'[^a-z0-9 ]', '', text.lower())
     ctxk = site or ('%.4f,%.4f' % (ctx['lat'], ctx['lon']) if 'lat' in ctx else '')
     mem = on_db(lambda: S['store'].q(RECALL, key=key, ctx=ctxk))
-    # a stored answer is reused for good, unless it is about live status and the feeds have been read since it was given
+    # a stored answer is reused for good, unless the question or the answer is about live status and the feeds have been
+    # read since it was given
     f = on_db(feed)
-    if mem and (not LIVE_Q.search(text) or mem[0]['at'] >= ((f or {}).get('at') or 0)):
+    if mem and (not (LIVE_Q.search(text) or LIVE_A.search(mem[0]['answer'] or '')) or mem[0]['at'] >= ((f or {}).get('at') or 0)):
         return 200, dict(mem[0], steps=json.loads(mem[0]['steps']), source='memory')
     if limited(ip):
         if mem: return 200, dict(mem[0], steps=json.loads(mem[0]['steps']), source='memory-stale')
@@ -284,7 +294,7 @@ class H(BaseHTTPRequestHandler):
                     lat, lon = float(qs['lat'][0]), float(qs['lon'][0])
                     assert 49.8 < lat < 55.9 and -6.5 < lon < 2
                 except Exception:
-                    return self.js(400, {'error': 'lat and lon in England, please'})
+                    return self.js(400, {'error': 'This point is outside England. Upstream covers England, where the storm overflow data is'})
                 return self.js(200, on_db(_point, lat, lon, cap))
             if path == '/api/now': return self.js(200, on_db(_now))
             return self.js(404, {'error': 'no such endpoint'})

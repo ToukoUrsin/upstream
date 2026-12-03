@@ -1,10 +1,10 @@
 # Upstream
 
-What drains into your swim spot? Upstream traces every storm overflow upstream of an English river, lake or bathing water along the river network, in an embedded Relate graph that also keeps the live spill status and an AI agent's answers.
+What drains into your swim spot? Upstream traces the storm overflows upstream of an English river, lake or bathing water along the river network, in an embedded Relate graph that also keeps the live spill status and an AI agent's answers.
 
 **Live:** https://hk-relate.fly.dev · **Video:** VIDEO_URL
 
-**The number** (from [`numbers.json`](numbers.json), measured by [`scripts/measure.py`](scripts/measure.py) on the committed store): the usual way to ask what's near a swim spot is a circle. Around the 36 of England's 38 river and lake bathing waters that sit on the river map, 5 km circles flag 371 different storm overflows, and **232 of them (63%) sit downstream or on another river**, where their sewage can't reach any of the swim spots they are near; 68 more are on streams the river map doesn't hold. Following the river instead finds 214 overflows that drain into these swim spots within 25 km of river (54,422 spill hours in 2025). As a check, the water companies' own 2025 returns link 61 overflows to these sites; the graph places 52 of them upstream (48 within 25 km).
+**The number** (from [`numbers.json`](numbers.json), measured by [`scripts/measure.py`](scripts/measure.py) on the committed store): the usual way to ask what's near a swim spot is a circle. Around the 36 of England's 38 river and lake bathing waters that sit on the river map, 5 km circles flag 371 different storm overflows, and **232 of them (63%) sit downstream or on another river**, where their sewage can't reach any of the swim spots they are near; 68 more are on streams the river map doesn't hold. Following the river instead finds 217 overflows that drain into these swim spots within 25 km of river (54,703 spill hours in 2025). As a check, the water companies' own 2025 returns link 61 overflows to these sites; the graph places 52 of them upstream (48 within 25 km).
 
 ## Use case
 
@@ -18,7 +18,7 @@ Example: [Wharfe at Cromwheel, Ilkley](https://hk-relate.fly.dev/#/s/uke4100-089
 
 **Why this mode:** the store is three things at once, and all three want to live next to the code that uses them:
 
-1. **The river graph.** England's mapped rivers and every storm overflow fit in one ~70 MB file that ships in the repo and the container. Judges get exactly the graph the app runs on.
+1. **The river graph.** England's mapped rivers and storm overflows fit in one ~70 MB file that ships in the repo and the container. Judges get exactly the graph the app runs on.
 2. **Live state.** Every 10 minutes the server reads the nine water companies' storm overflow feeds and writes only what changed into the graph in one transaction ([`server/live.py`](server/live.py)): the overflow's status, a `(:Spill)` node when a spill starts and its end when it stops, and a `(:FeedRun)` node for provenance.
 3. **An agent's tool surface and memory.** The question box ([`server/agent.py`](server/agent.py)) is a tool-using LLM agent whose only view of the world is Cypher on this store: `get_schema` and a guarded `read_cypher` (the same two read tools Relate's MCP server offers), plus the upstream walk, full-text search over names and a place lookup. Each answer is written back as `(:Question {text, answer, model, at, steps})-[:ABOUT]->(:BathingWater)`, so a repeat question comes back from the graph without calling the model, with the queries that produced it, and the demo still answers from stored questions when its model budget runs out.
 
@@ -66,7 +66,7 @@ OPTIONAL MATCH (u)-[:FLOWS_TO]->(p:Reach)
 RETURN u.i AS i, u.d_out AS d_out, collect(DISTINCT p.i) AS down
 ```
 
-[`scripts/check_walk.py`](scripts/check_walk.py) compares it with an exact walk that follows every FLOWS_TO link, one hop per statement, from every bathing water on the river map and 600 random reaches ([`docs/walk-check.json`](docs/walk-check.json)): the same reaches for all 970 starts at 25 km and at 50 km. The statement takes 7.5 ms on average at 25 km (worst 48 ms) and 8.3 ms at 50 km (worst 54 ms). The hop-by-hop walk is about as fast (4 to 5 ms over about 20 statements); we keep the single statement because it is one piece of Cypher that each page shows under "The Cypher behind this page". Whether an overflow further away drains to a site at all is the same walk run down the tree, up to 200 km. The check script peaked at 371 MB. The question box's `read_cypher` refuses variable-length patterns over FLOWS_TO, SIDE or untyped links (over MAIN they can't blow up) and has a 3 s statement timeout.
+[`scripts/check_walk.py`](scripts/check_walk.py) compares it with an exact walk that follows every FLOWS_TO link, one hop per statement, from every bathing water on the river map and 600 random reaches ([`docs/walk-check.json`](docs/walk-check.json)): the same reaches for all 970 starts at 25 km and at 50 km. The statement takes 7.4 ms on average at 25 km (worst 48 ms) and 8.4 ms at 50 km (worst 58 ms). The hop-by-hop walk is about as fast (4 to 5 ms over about 20 statements); we keep the single statement because it is one piece of Cypher that each page shows under "The Cypher behind this page". Whether an overflow further away drains to a site at all is the same walk run down the tree, up to 200 km. The check script peaked at 380 MB. The question box's `read_cypher` refuses variable-length patterns over FLOWS_TO, SIDE or untyped links (over MAIN they can't blow up) and has a 3 s statement timeout.
 
 A lake mixes, so a lake site starts from every reach of the lake: a path pattern over MAIN finds the lake's reaches, the walk starts from the lowest of them, and each reach's distance is counted from the nearest lake reach it flows into.
 

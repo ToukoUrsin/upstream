@@ -1,6 +1,6 @@
 {
- "measured_at": "2026-12-03T02:16:08+00:00",
- "commit": "553a983",
+ "measured_at": "2026-12-03T03:07:24+00:00",
+ "commit": "8e58b28",
  "scope": "England inland bathing waters (rivers and lakes) that sit on the OS Open Rivers network",
  "sites": 36,
  "inland_sites": 38,
@@ -10,8 +10,8 @@
   "circle_cannot_reach": 232,
   "circle_cannot_reach_pct": 63,
   "circle_unmapped": 68,
-  "graph_upstream": 214,
-  "graph_upstream_hours_2025": 54422
+  "graph_upstream": 217,
+  "graph_upstream_hours_2025": 54703
  },
  "headline": {
   "circle_radius_m": 5000,
@@ -19,10 +19,10 @@
   "circle_not_connected": 246,
   "circle_not_connected_pct": 61,
   "circle_unmapped": 85,
-  "graph_upstream": 240,
-  "graph_upstream_hours_2025": 75438,
-  "missed_by_circle": 165,
-  "missed_hours_2025": 58543
+  "graph_upstream": 244,
+  "graph_upstream_hours_2025": 75840,
+  "missed_by_circle": 169,
+  "missed_hours_2025": 58945
  },
  "baselines": {
   "2000": {
@@ -30,32 +30,32 @@
    "upstream": 43,
    "not_connected": 105,
    "unmapped": 10,
-   "missed": 197,
-   "missed_hours": 68840
+   "missed": 201,
+   "missed_hours": 69242
   },
   "5000": {
    "circle": 406,
    "upstream": 75,
    "not_connected": 246,
    "unmapped": 85,
-   "missed": 165,
-   "missed_hours": 58543
+   "missed": 169,
+   "missed_hours": 58945
   },
   "10000": {
    "circle": 1252,
    "upstream": 172,
    "not_connected": 811,
    "unmapped": 269,
-   "missed": 74,
-   "missed_hours": 31201
+   "missed": 78,
+   "missed_hours": 31605
   }
  },
  "company_listed_check": {
   "listed": 61,
   "upstream": 52,
   "upstream_within_cap": 48,
-  "downstream_or_other_river": 4,
-  "not_on_mapped_rivers_or_far": 5
+  "downstream_or_other_river": 5,
+  "not_on_mapped_rivers_or_far": 4
  },
  "per_site": [
   {
@@ -206,25 +206,25 @@
    "id": "uke2203-08903",
    "name": "Nidd at the Lido, Knaresborough",
    "kind": "river",
-   "upstream": 29,
-   "upstream_hours": 5717,
+   "upstream": 30,
+   "upstream_hours": 5998,
    "circle": 24,
    "circle_not_connected": 8,
    "circle_unmapped": 9,
-   "missed_by_circle": 22,
-   "missed_hours": 5403
+   "missed_by_circle": 23,
+   "missed_hours": 5684
   },
   {
    "id": "ukj1102-11941",
    "name": "Pangbourne Meadow, River Thames",
    "kind": "river",
-   "upstream": 4,
-   "upstream_hours": 3017,
+   "upstream": 5,
+   "upstream_hours": 3138,
    "circle": 1,
    "circle_not_connected": 1,
    "circle_unmapped": 0,
-   "missed_by_circle": 4,
-   "missed_hours": 3017
+   "missed_by_circle": 5,
+   "missed_hours": 3138
   },
   {
    "id": "ukj3308-19001",
@@ -242,12 +242,12 @@
    "id": "ukk1500-19002",
    "name": "River Avon at Queen Elizabeth Gardens",
    "kind": "river",
-   "upstream": 8,
+   "upstream": 9,
    "upstream_hours": 5958,
    "circle": 9,
    "circle_not_connected": 9,
    "circle_unmapped": 0,
-   "missed_by_circle": 8,
+   "missed_by_circle": 9,
    "missed_hours": 5958
   },
   {
@@ -362,12 +362,12 @@
    "id": "ukh1201-09801",
    "name": "Sheep's Green, River Cam",
    "kind": "river",
-   "upstream": 8,
+   "upstream": 9,
    "upstream_hours": 2225,
    "circle": 2,
    "circle_not_connected": 1,
    "circle_unmapped": 0,
-   "missed_by_circle": 7,
+   "missed_by_circle": 8,
    "missed_hours": 1842
   },
   {
