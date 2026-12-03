@@ -179,10 +179,10 @@ def compact(d, km):
     return dict(place=head.get('name') or head.get('river'), river=head.get('river'), km=km,
                 overflows_upstream=len(up), hours_2025=int(sum(r['hours'] or 0 for r in up) + 0.5),   # half up, as the page rounds
                 live_unknown=sum(1 for r in up if r['status'] is None), outside_england_km=(d.get('outside') or {}).get('km', 0),
-                spilling_now=[dict(site=r['site'], company=r['company'], river_km=round((r['river_m'] or 0) / 1000, 1), spilling_since_utc=_utc(r['status_since'])) for r in up if r['status'] == 1],
+                spilling_now=[dict(site=r['site'], company=r['company'], into=r['receiving'], river_km=round((r['river_m'] or 0) / 1000, 1), spilling_since_utc=_utc(r['status_since'])) for r in up if r['status'] == 1],
                 monitors_offline=sum(1 for r in up if r['status'] == -1),
-                nearest=[dict(site=r['site'], company=r['company'], river_km=round((r['river_m'] or 0) / 1000, 1), hours_2025=r['hours'], spills_2025=r['spills'], now=st(r['status'])) for r in up[:12]],
-                most_hours=[dict(site=r['site'], company=r['company'], river_km=round((r['river_m'] or 0) / 1000, 1), hours_2025=r['hours'], spills_2025=r['spills'], now=st(r['status']))
+                nearest=[dict(site=r['site'], company=r['company'], into=r['receiving'], river_km=round((r['river_m'] or 0) / 1000, 1), hours_2025=r['hours'], spills_2025=r['spills'], now=st(r['status'])) for r in up[:12]],
+                most_hours=[dict(site=r['site'], company=r['company'], into=r['receiving'], river_km=round((r['river_m'] or 0) / 1000, 1), hours_2025=r['hours'], spills_2025=r['spills'], now=st(r['status']))
                             for r in sorted(up, key=lambda r: -(r['hours'] or 0))[:5]],
                 companies=sorted({r['company'] for r in up if r['company']}),
                 company_listed_not_connected=len(d.get('broken') or []),
@@ -300,6 +300,20 @@ def refresh_live():
         time.sleep(600)
 
 
+CACHE = os.path.join(ROOT, 'cache')
+
+
+def cached(path, qs):
+    """The build-time answer (server/precache.py) for the home page or a bathing water's default 25 km page, or None."""
+    if path == '/api/now': f = os.path.join(CACHE, 'now.json')
+    else:
+        m = re.fullmatch(r'/api/site/([A-Za-z0-9._-]{1,40})', path)
+        if not m or (qs.get('cap') or ['25000'])[0] != '25000': return None
+        f = os.path.join(CACHE, 'site', m.group(1) + '.json')
+    try: return open(f, 'rb').read()
+    except OSError: return None
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     def log_message(self, *a): pass
@@ -321,6 +335,9 @@ class H(BaseHTTPRequestHandler):
         p = urllib.parse.urlparse(self.path); path = p.path; qs = urllib.parse.parse_qs(p.query)
         if path == '/api/health': return self.send(200, b'ok', 'text/plain')
         if path.startswith('/api/'):
+            if not ready.is_set():          # waking from sleep: answer from the build-time copy while the store opens
+                c = cached(path, qs)
+                if c: return self.send(200, c, 'application/json')
             if not ready.wait(30): return self.js(503, {'error': 'starting up'})
             try: cap = int((qs.get('cap') or ['25000'])[0])
             except ValueError: cap = 25000
@@ -330,11 +347,10 @@ class H(BaseHTTPRequestHandler):
                 d = on_db(_site, m.group(1), cap)
                 return self.js(404, {'error': 'no such bathing water'}) if d is None else self.js(200, d)
             if path == '/api/point':
-                try:
-                    lat, lon = float(qs['lat'][0]), float(qs['lon'][0])
-                    assert 49.8 < lat < 55.9 and -6.5 < lon < 2
-                except Exception:
-                    return self.js(400, {'error': 'This point is outside England. Upstream covers England, where the storm overflow data is'})
+                try: lat, lon = float(qs['lat'][0]), float(qs['lon'][0])
+                except Exception: return self.js(400, {'error': 'Give lat and lon as numbers.'})
+                if not (49.8 < lat < 55.9 and -6.5 < lon < 2):
+                    return self.js(400, {'error': 'This point is outside England. Upstream covers England, where the storm overflow data comes from.'})
                 return self.js(200, on_db(_point, lat, lon, cap))
             if path == '/api/now': return self.js(200, on_db(_now))
             return self.js(404, {'error': 'no such endpoint'})

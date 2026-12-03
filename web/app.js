@@ -134,7 +134,7 @@ function showAt(b, label, withPin) {
     map.fitBounds([[b[0], b[1]], [b[2], b[3]]], {padding: 30, maxZoom: 13, duration: 0});
   });
   $('#hint').hidden = false;
-  $('#hint').innerHTML = '<b>' + (withPin ? '' : esc(label) + ': ') + 'Now tap the river where you swim.</b> The blue lines on the map are rivers.';
+  $('#hint').innerHTML = '<b>' + (withPin ? '' : esc(label) + ': ') + 'Now tap the river where you swim.</b> The blue lines on the map are rivers.' + (withPin ? ' <a href="' + ptHash((b[1] + b[3]) / 2, (b[0] + b[2]) / 2) + '">Or trace the river nearest ' + esc(label) + '</a>.' : '');
   $('#map').scrollIntoView({block: 'start'});
 }
 function renderList() {
