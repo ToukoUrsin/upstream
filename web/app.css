@@ -86,7 +86,7 @@ pre{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(-
 .retry{font:500 15px var(--sans);background:var(--prussian);color:var(--paper);border:0;border-radius:999px;padding:10px 16px;cursor:pointer}
 .key{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 0 0;font-size:13px;color:var(--sepia)}
 .key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
-.key .k-ring{width:16px;height:0;border-top:1.5px dashed var(--sepia);border-radius:0;vertical-align:3px} .key .k-up{background:var(--carmine)} .key .k-dr{background:var(--ink)} .key .k-no{border:1.5px solid var(--sepia)} .key .k-river{width:16px;height:3px;border-radius:2px;background:var(--prussian);vertical-align:3px}
+.key .k-ring{width:16px;height:0;border-top:1.5px dashed var(--sepia);border-radius:0;vertical-align:3px} .key .k-up{background:var(--carmine)} .key .k-dr{background:var(--ink)} .key .k-no{border:1.5px solid var(--sepia)} .key .k-nosp{background:var(--carmine);border:1.5px solid var(--sepia);width:8px;height:8px} .key .k-river{width:16px;height:3px;border-radius:2px;background:var(--prussian);vertical-align:3px}
 
 /* map popups */
 .maplibregl-popup-content{font:14px/1.4 var(--sans);color:var(--ink);background:var(--paper);border-radius:10px;box-shadow:0 6px 24px rgba(42,38,32,.18);padding:12px 14px}

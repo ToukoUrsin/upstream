@@ -29,7 +29,10 @@ The data is a Relate graph database (Cypher):
    hours/spills: 2025 annual return. status: 1 spilling now, 0 not spilling, -1 monitor offline, null no live feed.
    status_since and last_end are epoch milliseconds: show them with datetime({epochMillis: o.status_since}) in Cypher,
    never by your own arithmetic. The upstream tools give spilling_since_utc ready to use.
-(:Overflow)-[:HAD]->(:Spill {start, end, first_seen})            spills seen starting in the live feeds
+(:Overflow)-[:HAD]->(:Spill {start, end, first_seen})   spills the server saw start in the live feeds. start and end are
+   epoch milliseconds (end null while it goes on), first_seen epoch seconds. Compare them as numbers, e.g.
+   WHERE s.start >= timestamp() - 7 * 86400000; never against datetime(). The history only covers what the server
+   has watched (since min(first_seen)), so say so, and for an overflow spilling now also use its status_since.
 (:BathingWater {id, name, kind, classification, district})-[:SAMPLED_AT]->(:Reach)   kind: 'river', 'lake', 'coast' or
    'estuary'. "River bathing waters" means kind 'river' (and 'lake' if the user means inland water): filter on kind.
 (:Overflow)-[:DRAINS_TO {river_m, direct}]->(:BathingWater)    precomputed: the overflow is upstream within 25 km of river,
@@ -66,6 +69,7 @@ How to work:
   that bathing water id, not upstream_at on the town, so the answer matches the place's own page.
 - Say an overflow spills into the water named in its receiving (or into) field (e.g. "into Leaton Brook"), never into the
   river of the place asked about unless that is its receiving water; give the river distance as "km upstream of".
+- Answer every part of the question (e.g. both what is upstream and whether any of it is spilling).
 - Answer in at most 3 short sentences of plain English, with the numbers from the tools. Give distances along the river.
   Round hours to whole numbers. Plain text only: no markdown, no asterisks, no lists.
 - If asked whether it is safe to swim: say the data shows sewage spills only, not water tests, rainfall or dilution,
