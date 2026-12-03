@@ -18,7 +18,8 @@ import json, live
 m = json.load(open(os.path.join(app.HERE, 'live_map.json')))
 status, ok = live.fetch(json.load(open(os.path.join(app.ROOT, 'scripts', 'live_sources.json'))), m)
 print('live', ok, 'feeds; changed, started, ended', app.on_db(live.ingest, app.S['store'], status, ok), file=sys.stderr)
-jobs = [(q, {}) for q in HOME] + [(q, {'site': s}) for s in SITES for q in SITE]
+EXTRA = [('Is Bicester STW upstream of Wallingford Beach, and how far by river?', {'site': 'ukj1403-11947'})]   # shown in the demo film
+jobs = [(q, {}) for q in HOME] + [(q, {'site': s}) for s in SITES for q in SITE] + EXTRA
 for q, ctx in jobs:
     app.hits.clear()
     code, d = app.ask(dict(q=q, **ctx), 'seed')
