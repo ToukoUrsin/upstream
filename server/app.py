@@ -73,6 +73,20 @@ def walk_info(st, n0, base, t0):
 
 
 NAMES = {'W': 'Wales', 'S': 'Scotland', 'N': 'Northern Ireland'}
+COUNTRIES = json.load(open(os.path.join(HERE, 'countries.json')))      # simplified ONS outlines (scripts/export_web.py)
+
+
+def country_at(lon, lat):
+    def inside(ring):
+        c, j = False, len(ring) - 1
+        for i in range(len(ring)):
+            (xi, yi), (xj, yj) = ring[i], ring[j]
+            if (yi > lat) != (yj > lat) and lon < (xj - xi) * (lat - yi) / (yj - yi) + xi: c = not c
+            j = i
+        return c
+    for name, rings in COUNTRIES.items():
+        if any(inside(r) for r in rings): return name
+    return None
 
 
 def outside(lines):
@@ -104,16 +118,20 @@ def _site(sid, cap):
                 broken=broken, feed=feed(), query_ms=round((time.perf_counter() - t0) * 1000))
 
 
-def _point(lat, lon, cap):
+def _point(lat, lon, cap, big=False):
+    """big: the point is a place (a town's centre, from the agent), not a tap, so take the biggest river near it."""
     st = S['store']
     t0, n0 = time.perf_counter(), st.n
     snap = st.snap_point(lon, lat)
+    if big and snap and snap['alts']:
+        a = snap['alts'][0]
+        snap = st.snap_point(a['lon'], a['lat']) or snap
     circle = st.circle_at(lon, lat, 5000)
     if snap is None:
         rows = rows_for(st, set(circle), {}, circle, {}, set(), {}, False)
         near = st.snap_point(lon, lat, radius=5000.0)
         nearest = dict(name=near['name'], lon=near.get('lon'), lat=near.get('lat'), snap_m=near['snap_m']) if near and near.get('lon') is not None else None
-        country = NAMES.get(near['ctry'], 'England') if near else 'England'
+        country = country_at(lon, lat) or (NAMES.get(near['ctry'], 'England') if near else 'England')
         return dict(point=dict(lat=lat, lon=lon, river=None, nearest=nearest, country=country), cap=cap, overflows=rows, lines=[], walk=None, broken=[], feed=feed(),
                     query_ms=round((time.perf_counter() - t0) * 1000))
     up, base = st.walk_point(snap['i'], snap['along'], cap)
@@ -181,6 +199,27 @@ def t_cypher(statement, params):
         c.statement_timeout = None
 
 
+def t_drains(uid, sid, lat, lon):
+    """Does this overflow drain to this bathing water (or river point), and how far up the river is it (up to 200 km)?"""
+    st = S['store']
+    o = st.overflows([uid])
+    if not o: return {'error': 'no overflow with uid ' + str(uid)}
+    o = o[0]
+    if sid:
+        if sid not in S['sites']: return {'error': 'no bathing water with id ' + str(sid)}
+        far = st.far(sid, [uid])
+        place = S['sites'][sid]['name']
+    else:
+        snap = st.snap_point(lon, lat)
+        if snap is None: return {'error': 'no river within 600 m of that point'}
+        far = st.far_point(snap['i'], snap['along'], [uid])
+        place = snap['name'] or 'unnamed river'
+    m = far.get(uid)
+    return dict(overflow=o['site'], company=o['company'], place=place, drains_here=m is not None,
+                river_km=round(m / 1000, 1) if m is not None else None,
+                note=None if m is not None else 'not upstream within 200 km of river on the river map (downstream, another river, or not on a mapped river)')
+
+
 def t_schema():
     q = S['store'].q
     return dict(labels=[r['label'] for r in q('CALL db.labels()')], relationships=[r['relationshipType'] for r in q('CALL db.relationshipTypes()')],
@@ -190,8 +229,8 @@ def t_schema():
 OPS = dict(
     find=lambda lq: S['store'].q(FIND, q=lq),
     upstream=lambda sid, km: compact(_site(sid, int(max(1, min(km, 50)) * 1000)), min(km, 50)),
-    upstream_at=lambda lat, lon, km: compact(_point(lat, lon, int(max(1, min(km, 50)) * 1000)), min(km, 50)),
-    cypher=t_cypher, schema=t_schema)
+    upstream_at=lambda lat, lon, km: compact(_point(lat, lon, int(max(1, min(km, 50)) * 1000), big=True), min(km, 50)),
+    cypher=t_cypher, schema=t_schema, drains_to=lambda uid, sid, lat, lon: t_drains(uid, sid, lat, lon))
 AG = agent.Agent(on_db, OPS)
 
 REMEMBER = '''CREATE (x:Question {key: $key, ctx: $ctx, text: $text, answer: $answer, model: $model, at: $at, steps: $steps})
@@ -240,6 +279,7 @@ def ask(body, ip):
         if mem: return 200, dict(mem[0], steps=json.loads(mem[0]['steps']), source='memory-stale')
         return 503, {'error': 'The language model is not answering right now (this demo has a spending cap and a rate limit). Everything else on the page works without it; try again in a minute.'}
     at = time.time()
+    if r.get('failed') or not r['answer']: return 200, dict(r, at=at, source='model')     # a failed run is not remembered
     on_db(lambda: S['store'].q(REMEMBER, key=key, ctx=ctxk, text=text, answer=r['answer'], model=r['model'], at=at,
                                 steps=json.dumps(r['steps']), site=site or ''))
     return 200, dict(r, at=at, source='model')

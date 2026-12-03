@@ -25,6 +25,14 @@ meta = json.load(open(os.path.join(ROOT, 'data', 'build', 'meta.json')))
 ovf_uids = [o['uid'] for o in json.load(open(os.path.join(ROOT, 'data', 'build', 'overflows.json')))]
 json.dump({**{u: u for u in ovf_uids}, **{l['id']: l['overflow'] for l in live if l.get('overflow') and l.get('id')}}, open(os.path.join(ROOT, 'server', 'live_map.json'), 'w'), separators=(',', ':'))
 print('sites', len(rows), 'live map', sum(1 for l in live if l.get('overflow')))
+# server/countries.json: simplified country outlines (ONS), so a tapped point far from any loaded river still says which country it is in
+from shapely.geometry import shape, mapping
+cj = {}
+for f in json.load(open(os.path.join(ROOT, 'data', 'raw', 'countries.geojson')))['features']:
+    g = shape(f['geometry']).simplify(0.005, preserve_topology=True)
+    polys = [g] if g.geom_type == 'Polygon' else list(g.geoms)
+    cj[f['properties']['CTRY23NM']] = [[[round(x, 4), round(y, 4)] for x, y in p.exterior.coords] for p in polys if p.area > 1e-5]
+json.dump(cj, open(os.path.join(ROOT, 'server', 'countries.json'), 'w'), separators=(',', ':'))
 
 # web/rivers.json: named rivers for the search box (name, where it ends, root reach, km mapped, bounding box)
 import urllib.request, time

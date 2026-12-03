@@ -32,9 +32,13 @@ RETURN o.uid AS uid, round(point.distance(o.loc, point({longitude: $lon, latitud
 # outfalls straight into the sea or an estuary (on no mapped river) near a coastal or estuary site
 DIRECT = '''
 MATCH (b:BathingWater {id: $id})
-MATCH (o:Overflow) WHERE point.distance(o.loc, b.loc) <= $r AND NOT (o)-[:SPILLS_INTO]->(:Reach)
+MATCH (o:Overflow) WHERE point.distance(o.loc, b.loc) <= $r
+  AND (NOT (o)-[:SPILLS_INTO]->(:Reach) OR (o.receiving =~ $sea AND NOT o.receiving =~ $trib))
 RETURN o.uid AS uid, round(point.distance(o.loc, b.loc)) AS m
 '''
+# a receiving water named as the sea, a bay, a harbour or an estuary (not a stream that flows into one)
+SEA = r'(?i).*\b(SEA|CHANNEL|BAY|HARBOUR|SOLENT|ESTUARY|OCEAN|TIDAL WATERS?)\b.*'
+TRIB = r'(?i)^\s*(TRIB|STREAM|DITCH|DRAIN|SW |SURFACE WATER).*'
 LISTED = 'MATCH (o:Overflow)-[:LISTED_FOR]->(:BathingWater {id: $id}) RETURN o.uid AS uid'
 SITES = '''
 MATCH (b:BathingWater)
@@ -53,7 +57,10 @@ RETURN o.uid AS uid, o.site AS site, o.company AS company, o.receiving AS receiv
 '''
 NEAR_REACHES = '''
 MATCH (r:Reach) WHERE point.distance(r.loc, point({longitude: $lon, latitude: $lat})) <= $r
-RETURN r.i AS i, r.name AS name, r.form AS form, r.line AS line, r.d_out AS d_out, r.up_km AS up_km, r.ctry AS ctry, r.root AS root
+OPTIONAL MATCH (p:Reach)-[:FLOWS_TO]->(r)
+WITH r, max(p.up_km) AS fed
+RETURN r.i AS i, r.name AS name, r.form AS form, r.line AS line, r.d_out AS d_out, r.ctry AS ctry, r.root AS root,
+       CASE WHEN fed > r.up_km THEN fed ELSE r.up_km END AS up_km
 '''
 
 
@@ -139,6 +146,8 @@ class Store:
             if s['kind'] == 'lake':   # the whole stretch of lake counts, not only what is above the sampling point
                 st += [r['i'] for r in self.q(LAKE_STARTS, i=s['reach']) if r['i'] != s['reach']]
                 return st, s['reach'], None
+            if s['kind'] == 'estuary':   # an estuary site also gets the rivers that end in the estuary near it
+                st += [m for m in s['mouths'] or [] if m != s['reach']]
             return st, s['reach'], s['along']
         return list(s['mouths'] or []), None, None
 
@@ -162,7 +171,7 @@ class Store:
         return {r['uid']: r for r in self.q(CIRCLE, id=site['id'], r=float(radius))}
 
     def direct(self, site, radius):
-        return {r['uid']: r['m'] for r in self.q(DIRECT, id=site['id'], r=float(radius))}
+        return {r['uid']: r['m'] for r in self.q(DIRECT, id=site['id'], r=float(radius), sea=SEA, trib=TRIB)}
 
     def listed(self, site):
         return {r['uid'] for r in self.q(LISTED, id=site['id'])}

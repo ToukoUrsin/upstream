@@ -42,6 +42,10 @@ How to work:
   water id) or upstream_at (a place or postcode, through find_place). Its result already ranks the overflows by 2025
   hours (most_hours) and by distance (nearest). Never answer a question about one place from a query that is not
   filtered to that place.
+- "Is overflow X upstream of Y, and how far?": find X's uid (find), then drains_to. Never walk the river yourself in
+  read_cypher for this.
+- Reach names repeat: several rivers are called River Ouse or River Avon. Group rivers by name and root (r.root), and
+  say where each one is (a company or district), never add separate rivers together.
 - "Spilled the most" means the most hours, unless the question asks for the number of spills; give both.
 - Use find to turn a name into a bathing water id. Use read_cypher for questions across England (counts, rankings,
   companies). DRAINS_TO reaches 25 km up the river, so say "within 25 km of river" when you use it. For example, swim
@@ -73,6 +77,8 @@ TOOLS = [
      'parameters': {'type': 'object', 'properties': {'bathing_water_id': {'type': 'string'}, 'km': {'type': 'number'}}, 'required': ['bathing_water_id']}},
     {'name': 'upstream_at', 'description': 'Walk upstream from the river nearest a point (within 600 m): every storm overflow that drains there within km of river.',
      'parameters': {'type': 'object', 'properties': {'lat': {'type': 'number'}, 'lon': {'type': 'number'}, 'km': {'type': 'number'}}, 'required': ['lat', 'lon']}},
+    {'name': 'drains_to', 'description': 'Does one overflow (uid) drain to a bathing water (or a river point), and how many km up the river is it? Looks up to 200 km.',
+     'parameters': {'type': 'object', 'properties': {'overflow_uid': {'type': 'string'}, 'bathing_water_id': {'type': 'string'}, 'lat': {'type': 'number'}, 'lon': {'type': 'number'}}, 'required': ['overflow_uid']}},
     {'name': 'read_cypher', 'description': 'Run one read-only Cypher statement on the graph (no writes; quantified path patterns only over MAIN). At most 30 rows come back; 3 s time limit.',
      'parameters': {'type': 'object', 'properties': {'statement': {'type': 'string'}, 'parameters': {'type': 'object'}}, 'required': ['statement']}},
     {'name': 'get_schema', 'description': 'Node labels, their properties, and relationship types in the graph.',
@@ -135,6 +141,10 @@ class Agent:
             return self.run_db(self.ops['upstream'], str(args.get('bathing_water_id')), float(args.get('km') or 25))
         if name == 'upstream_at':
             return self.run_db(self.ops['upstream_at'], float(args['lat']), float(args['lon']), float(args.get('km') or 25))
+        if name == 'drains_to':
+            lat, lon = args.get('lat'), args.get('lon')
+            return self.run_db(self.ops['drains_to'], str(args.get('overflow_uid')), args.get('bathing_water_id'),
+                               float(lat) if lat is not None else None, float(lon) if lon is not None else None)
         if name == 'read_cypher':
             st = str(args.get('statement') or '')
             bad = guard(st)
@@ -179,4 +189,4 @@ class Agent:
                 steps.append(dict(tool=name, args=args, ms=ms, rows=len(out) if isinstance(out, list) else (len(out.get('overflows', [])) if isinstance(out, dict) and 'overflows' in out else None),
                                   error=out.get('error') if isinstance(out, dict) else None))
                 msgs.append({'role': 'tool', 'tool_call_id': c['id'], 'content': text})
-        return dict(answer='I could not finish that in a few steps. Try asking about one place.', steps=steps, model=model)
+        return dict(answer='I could not finish that in a few steps. Try asking about one place.', steps=steps, model=model, failed=True)

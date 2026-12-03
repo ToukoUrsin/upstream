@@ -15,7 +15,7 @@ Reach.up_km: length of river above the reach along MAIN (how big a river it is; 
   ambiguous). Reach.root: the reach where its MAIN route ends (which river system it belongs to).
 Reach.ctry: E, W or S, from the ONS country boundaries (data/raw/countries.geojson). The overflow data is England's only.
 Run: python scripts/link_tree.py [store]"""
-import os, sys, json, time
+import os, sys, json, time, collections
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'server'))
 from queries import Store
 from shapely.geometry import shape, Point
@@ -35,10 +35,21 @@ def tree(links):
         b = reach[l['b']]; k = (b['len'] + b['d_out'], -l['b'])
         if l['a'] not in best or k > best[l['a']][0]: best[l['a']] = (k, l['b'])
     main = {a: v[1] for a, v in best.items()}
+    return main, up_along(main)
+
+
+def up_along(main):
+    """Length of river above each reach along MAIN, summed in tree order (a reach after everything that flows into it;
+    d_out order is not enough, because a MAIN link can lead to a reach with a longer route to the sea)."""
     up = {i: r['len'] for i, r in reach.items()}
-    for i in sorted(reach, key=lambda i: -reach[i]['d_out']):
-        if i in main: up[main[i]] += up[i]
-    return main, up
+    indeg = collections.Counter(main.values())
+    todo = [i for i in reach if indeg[i] == 0]
+    while todo:
+        i = todo.pop()
+        if i in main:
+            j = main[i]; up[j] += up[i]; indeg[j] -= 1
+            if indeg[j] == 0: todo.append(j)
+    return up
 
 
 # ---- side channels that start beside a bigger river ----
@@ -99,9 +110,7 @@ for rel, L in (('MAIN', [[a, b] for a, b in main.items()]), ('SIDE', side)):
     for k in range(0, len(L), 5000):
         q(f'UNWIND $p AS p MATCH (a:Reach {{i: p[0]}}), (b:Reach {{i: p[1]}}) CREATE (a)-[:{rel}]->(b)', p=L[k:k + 5000])
 # river above each reach along MAIN, and the end of its MAIN route
-up = {i: r['len'] for i, r in reach.items()}
-for i in sorted(reach, key=lambda i: -reach[i]['d_out']):
-    if i in main: up[main[i]] += up[i]
+up = up_along(main)
 root = {}
 for i in reach:
     path, a = [], i

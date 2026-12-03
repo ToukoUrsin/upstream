@@ -6,11 +6,23 @@ river upstream (the app's default distance) (the same walk the app runs, server/
   MATCH (o:Overflow {status: 1})-[:DRAINS_TO]->(b:BathingWater) RETURN b.name, count(o)"""
 import os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'server'))
-from queries import Store
+import math
+from queries import Store, decode_polyline
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 CAP = 25000
 s = Store(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'store', 'upstream.rl'), read_only=False)
 t0 = time.time(); rows = []
+# estuary sites: the rivers that end within 3 km (the sampling point is often snapped to a side stream: Exmouth sits on
+# Littleham Brook, a kilometre from the end of the Exe), the same rule as coastal sites (scripts/prepare.py)
+s.q("MATCH (b:BathingWater {kind: 'estuary'})-[n:NEAR_MOUTH]->() DELETE n")
+ends = [(r['i'], decode_polyline(r['line'])[-1]) for r in s.q('MATCH (r:Reach {sea: true}) WHERE NOT (r)-[:FLOWS_TO]->() RETURN r.i AS i, r.line AS line')]
+nm = []
+for x in s.sites():
+    if x['kind'] != 'estuary': continue
+    k = math.cos(math.radians(x['lat']))
+    nm += [dict(id=x['id'], i=i) for i, e in ends if math.hypot((e[0] - x['lon']) * 111320 * k, (e[1] - x['lat']) * 110540) <= 3000]
+s.q('UNWIND $rows AS r MATCH (b:BathingWater {id: r.id}), (m:Reach {i: r.i}) CREATE (b)-[:NEAR_MOUTH]->(m)', rows=nm)
+print('estuary mouth links', len(nm), file=sys.stderr)
 s.q('MATCH ()-[d:DRAINS_TO]->() DELETE d')
 for x in s.sites():
     up = s.upstream(x, CAP)

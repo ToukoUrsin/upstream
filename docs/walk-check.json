@@ -4,27 +4,27 @@
   "25000": {
    "starts": 970,
    "identical": 970,
-   "reaches_exact": 40796,
+   "reaches_exact": 43417,
    "reaches_missing": 0,
    "reaches_extra": 0,
-   "ms_one_statement": 7.4,
-   "ms_by_hops": 3.9,
-   "hop_statements": 18.5,
-   "worst_ms": 48,
+   "ms_one_statement": 8.7,
+   "ms_by_hops": 4.6,
+   "hop_statements": 19.1,
+   "worst_ms": 51,
    "differ": []
   },
   "50000": {
    "starts": 970,
    "identical": 970,
-   "reaches_exact": 71880,
+   "reaches_exact": 76520,
    "reaches_missing": 0,
    "reaches_extra": 0,
-   "ms_one_statement": 8.4,
-   "ms_by_hops": 5.1,
-   "hop_statements": 21.9,
-   "worst_ms": 58,
+   "ms_one_statement": 10.4,
+   "ms_by_hops": 6.0,
+   "hop_statements": 22.7,
+   "worst_ms": 61,
    "differ": []
   }
  },
- "peak_rss_mb": 371
+ "peak_rss_mb": 386
 }
