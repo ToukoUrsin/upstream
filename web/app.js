@@ -30,7 +30,7 @@ function titleCase(s) {
     .replace(/\b(Cso|Stw|Wwtw|Sps|Ps|Tps|Sso|So|Cs|Wtw|Pst|Ssd|Uk)\b/g, w => w.toUpperCase());
 }
 const into = r => r && !JUNK.test(r) ? ' · into ' + esc(titleCase(r)) : '';
-const oname = s => titleCase(String(s || '').replace(/\s*\/\s*/g, ' ').replace(/\s+/g, ' ').trim());
+const oname = s => { const t = String(s || '').replace(/\s*\/\s*/g, ' '); return titleCase((t.replace(/\S*_\S*/g, ' ').replace(/\s+/g, ' ').trim() || t.replace(/_/g, ' ').replace(/\s+/g, ' ').trim())); };   // drop raw asset codes like Spst_pscsoeo_x
 function clock(sec) { return new Date(sec * 1000).toLocaleString('en-GB', {hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short'}); }
 function ago(sec) {
   const m = (Date.now() / 1000 - sec) / 60;
@@ -140,8 +140,9 @@ function renderList() {
   let html = '';
   for (const k of ['river', 'lake', 'estuary', 'coast']) {
     const g = SITES.filter(s => s.kind === k); if (!g.length) continue;
-    html += '<h3>' + KINDS[k] + ' <span class="muted">' + g.length + '</span></h3><ul>' +
-      g.map(s => '<li><a href="#/s/' + encodeURIComponent(s.id) + '"><span class="n">' + esc(s.name) + '</span><span class="d">' + esc(s.district || '') + '</span></a></li>').join('') + '</ul>';
+    const ul = '<ul>' + g.map(s => '<li><a href="#/s/' + encodeURIComponent(s.id) + '"><span class="n">' + esc(s.name) + '</span><span class="d">' + esc(s.district || '') + '</span></a></li>').join('') + '</ul>';
+    // the long sea lists fold away, so a phone isn't a 25,000 px page
+    html += g.length > 60 ? '<details class="grp"><summary><h3>' + KINDS[k] + ' <span class="muted">' + g.length + '</span></h3></summary>' + ul + '</details>' : '<h3>' + KINDS[k] + ' <span class="muted">' + g.length + '</span></h3>' + ul;
   }
   $('#list').innerHTML = '<h3 class="all">All bathing waters</h3>' + html;
 }
@@ -310,7 +311,7 @@ async function openPlace(kind, arg) {
   let url, P;
   if (kind === 's') {
     const s = SITES.find(x => x.id === arg);
-    if (!s) { $('#h-site').textContent = 'Not found'; $('#meta').textContent = ''; $('#facts').innerHTML = '<p>No bathing water with this id. <a href="#/">See all swim spots</a>.</p>'; $('#ask-site').innerHTML = $('#foot').innerHTML = ''; return; }
+    if (!s) { clearOverlay(); $('#h-site').textContent = 'Not found'; $('#meta').textContent = ''; $('#facts').innerHTML = '<p>No bathing water with this id. <a href="#/">See all swim spots</a>.</p>'; $('#ask-site').innerHTML = $('#foot').innerHTML = ''; return; }
     $('#h-site').textContent = s.name;
     $('#meta').textContent = [s.river && s.river.trim() ? s.river : KIND[s.kind], s.district, s.cls ? 'rated ' + s.cls + (s.cls_year ? ' by the Environment Agency in ' + s.cls_year : ' by the Environment Agency') : 'not yet rated by the Environment Agency'].filter(Boolean).join(' · ');
     document.title = s.name + ' · Upstream';
@@ -393,7 +394,7 @@ function renderFacts(d) {
   } else {
     const where = s.kind === 'lake' ? 'drain into this lake from up to ' + capkm + '\u00a0km upstream' : s.kind === 'coast' ? 'drain here through rivers reaching the sea within 3\u00a0km (looking ' + capkm + '\u00a0km up them), or straight into the sea within 2\u00a0km' : s.kind === 'estuary' ? 'drain into this estuary from up to ' + capkm + '\u00a0km upstream, or straight into it within 2\u00a0km' : (s.point ? 'drain to this point' : 'drain here') + ' from up to ' + capkm + '\u00a0km upstream';
     const eng = d.outside ? 'in England ' : '';
-    h += main.length ? '<p class="big"><em>' + main.length + '</em> storm overflow' + (main.length === 1 ? ' ' : 's ') + eng + where + '.</p>' : '<p class="big">No storm overflows ' + eng + where + '.</p>';
+    h += main.length ? '<p class="big"><em>' + main.length + '</em> storm overflow' + (main.length === 1 ? ' ' : 's ') + eng + (main.length === 1 ? where.replace(/^drain/, 'drains') : where) + '.</p>' : '<p class="big">No storm overflows ' + eng + where + '.</p>';
     h += '<p class="line">' + (main.length ? 'Together they spilled for <b>' + fmt(hours) + ' hours</b> in 2025.' : 'None recorded upstream in the 2025 returns.') + '</p>';
     if (main.length) {
       const known = main.length - off.length - nofeed.length;
@@ -430,7 +431,7 @@ function renderFacts(d) {
       '</tbody></table>' + (more ? '<button class="toggle more" type="button" data-more="' + key + '">Show all ' + rows.length + '</button>' : '');
   };
   if (A.length) h += tbl(!s.on_network ? 'Within 5\u00a0km' : showCircle && A.some(o => o.role !== 'upstream' && o.role !== 'direct') ? 'Draining here, then the rest of the circle' : 'Draining here, nearest first', A,
-    o => o.river_m != null ? km(o.river_m) : o.circle_m != null ? km(o.circle_m) : '', s.on_network ? 'By river' : 'Away', 'A');
+    o => o.river_m != null ? km(o.river_m) : o.circle_m != null ? km(o.circle_m) : '', s.on_network ? (s.kind === 'lake' ? 'To lake' : 'By river') : 'Away', 'A');
   if (B.length) h += tbl('Further up the river than ' + capkm + '\u00a0km', B, o => km(o.far_m), 'By river', 'B');
   if (C.length) h += tbl('Listed by the water company, not connected on the river map', C, o => o.circle_m != null ? km(o.circle_m) + ' away' : '', 'Straight line', 'C');
   $('#facts').innerHTML = h;
@@ -504,7 +505,7 @@ function route() {
     if (map) setTimeout(() => map.resize(), 0);
     if (m) openPlace('s', decodeURIComponent(m[1])); else openPlace('p', [+p[1], +p[2]]);
   } else if (/^#\/[sp]\//.test(h)) {
-    show('site'); view = 'site'; req++; current = null;
+    show('site'); view = 'site'; req++; current = null; clearOverlay();
     $('#h-site').textContent = 'Not found'; $('#meta').textContent = ''; $('#ask-site').innerHTML = $('#foot').innerHTML = '';
     $('#facts').innerHTML = '<p>This link doesn\'t point to a bathing water or a place on the map. <a href="#/">See all swim spots</a>.</p>';
   } else if (/^#\/at\//.test(h)) {

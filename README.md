@@ -20,7 +20,7 @@ Example: [Wharfe at Cromwheel, Ilkley](https://hk-relate.fly.dev/#/s/uke4100-089
 
 1. **The river graph.** England's mapped rivers and storm overflows fit in one ~70 MB file that ships in the repo and the container. Judges get exactly the graph the app runs on.
 2. **Live state.** Every 10 minutes the server reads the nine water companies' storm overflow feeds and writes only what changed into the graph in one transaction ([`server/live.py`](server/live.py)): the overflow's status, a `(:Spill)` node when a spill starts and its end when it stops, and a `(:FeedRun)` node for provenance.
-3. **An agent's tool surface and memory.** The question box ([`server/agent.py`](server/agent.py)) is a tool-using LLM agent whose only view of the world is Cypher on this store: `get_schema` and a guarded `read_cypher` (the same two read tools Relate's MCP server offers), plus the upstream walk, full-text search over names and a place lookup. Each answer is written back as `(:Question {text, answer, model, at, steps})-[:ABOUT]->(:BathingWater)`, so a repeat question comes back from the graph without calling the model, with the queries that produced it, and the demo still answers from stored questions when its model budget runs out.
+3. **An agent's tool surface and memory.** The question box ([`server/agent.py`](server/agent.py)) is a tool-using LLM agent whose only view of the world is Cypher on this store: `get_schema` and a guarded `read_cypher` (the same two read tools Relate's MCP server offers), plus the upstream walk, full-text search over names and a place lookup. Each answer is written back as `(:Question {text, answer, model, at, steps})-[:ABOUT]->(:BathingWater)`, so an exact repeat of a question comes back from the graph without calling the model, with the queries that produced it, and the demo still answers from stored questions when its model budget runs out.
 
 Outside the app, the same file is an MCP server: [`docs/mcp-session.md`](docs/mcp-session.md) is a real, unedited Claude Code session answering "what drains into Windermere, and is any of it spilling?" through `relate serve --mcp` in safe mode, including the two queries Relate refused for having no LIMIT.
 
@@ -29,7 +29,7 @@ Outside the app, the same file is an MCP server: [`docs/mcp-session.md`](docs/mc
 ```
 (:Reach {i, name, form, len, d_out, up_km, root, ctry, loc: point, line})              95,732 river stretches (ctry: E, W or S)
       -[:FLOWS_TO]->(:Reach)                                                         98,615 links following the water (1,316 side-channel repairs)
-      -[:MAIN]->(:Reach)  |  -[:SIDE]->(:Reach)                                      the same links split into a spanning tree (94,930) and the rest (3,437)
+      -[:MAIN]->(:Reach)  |  -[:SIDE]->(:Reach)                                      every link is also a MAIN (spanning tree, 94,930) or SIDE (3,437) link; FLOWS_TO also holds 262 parallel duplicates from the source map
 (:Overflow {uid, site, company, receiving, spills, hours, edm_pct, loc,              14,302 overflows (2025 returns), 10,037 placed on a river
             status, status_since, last_end, checked})                               live status: 1 spilling, 0 not, -1 monitor offline
       -[:SPILLS_INTO {snap_m, along}]->(:Reach)
@@ -148,7 +148,7 @@ Deployed on Fly.io (one shared-cpu machine, 512 MB, stops when idle). The static
 - Distance along the river stands in for impact. Dilution, rainfall and travel time are not modelled, and this is not a water test.
 - Coast and estuaries are tidal, so their pages list what drains in nearby rather than "upstream".
 - Live status is as current as each company's feed; offline monitors are counted separately, not as "not spilling". 2025 hours are the companies' returns to the EA.
-- The question box's model can be wrong. Each answer shows the tool calls and Cypher it used.
+- The question box's model can be wrong. Each answer lists the tools it called with their arguments, and the Cypher of every read_cypher call.
 
 ## How it was built
 

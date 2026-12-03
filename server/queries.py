@@ -190,23 +190,24 @@ class Store:
                 if r['i'] == cut[0]: r['line'] = cut_line(r['line'], cut[1])
         return rows
 
-    def snap_point(self, lon, lat, radius=600.0):
+    def snap_point(self, lon, lat, radius=600.0, alt_radius=1200.0):
         """The river reach nearest a clicked point, how far along it the point sits, and up to two bigger rivers nearby
         (a tap beside a side stream or ditch usually means the main river)."""
-        cands = []
-        for r in self.q(NEAR_REACHES, lon=float(lon), lat=float(lat), r=float(radius) + 3000):
+        near = []
+        for r in self.q(NEAR_REACHES, lon=float(lon), lat=float(lat), r=max(float(radius), alt_radius) + 3000):
             d, along, p = nearest_on_line(decode_polyline(r['line']), lon, lat)
-            if d <= radius: cands.append((d, along, p, r))
-        if not cands: return None
-        cands.sort(key=lambda c: c[0])
+            if d <= max(radius, alt_radius): near.append((d, along, p, r))
+        near.sort(key=lambda c: c[0])
+        if not near or near[0][0] > radius: return None
+        cands = near   # snap to the nearest within radius; bigger rivers up to alt_radius away are offered as alternatives
         d, along, p, r = cands[0]
         alts, seen = [], {(r['name'], r['root'])}
-        for d2, a2, p2, r2 in sorted(cands[1:], key=lambda c: -(c[3]['up_km'] or 0)):
+        for d2, a2, p2, r2 in cands[1:]:   # nearest first, so each river is offered at its closest point
             key = (r2['name'], r2['root'])
             if key in seen or (r2['up_km'] or 0) < max(20, 5 * (r['up_km'] or 0)): continue
             seen.add(key)
             alts.append(dict(name=r2['name'], snap_m=round(d2), up_km=r2['up_km'], lon=round(p2[0], 5), lat=round(p2[1], 5)))
-            if len(alts) == 2: break
+        alts = sorted(alts, key=lambda a: -(a['up_km'] or 0))[:2]
         return dict(i=r['i'], name=r['name'], form=r['form'], along=round(along, 3), snap_m=round(d), lon=round(p[0], 5), lat=round(p[1], 5), up_km=r['up_km'], ctry=r['ctry'], alts=alts)
 
     def walk_point(self, reach, along, cap):

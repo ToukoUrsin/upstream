@@ -177,7 +177,7 @@ def compact(d, km):
     st = lambda s: {1: 'spilling now', 0: 'not spilling', -1: 'monitor offline'}.get(s, 'no live feed')
     head = d.get('site') or d.get('point')
     return dict(place=head.get('name') or head.get('river'), river=head.get('river'), km=km,
-                overflows_upstream=len(up), hours_2025=round(sum(r['hours'] or 0 for r in up)),
+                overflows_upstream=len(up), hours_2025=int(sum(r['hours'] or 0 for r in up) + 0.5),   # half up, as the page rounds
                 live_unknown=sum(1 for r in up if r['status'] is None), outside_england_km=(d.get('outside') or {}).get('km', 0),
                 spilling_now=[dict(site=r['site'], company=r['company'], river_km=round((r['river_m'] or 0) / 1000, 1), spilling_since_utc=_utc(r['status_since'])) for r in up if r['status'] == 1],
                 monitors_offline=sum(1 for r in up if r['status'] == -1),
@@ -279,7 +279,7 @@ def ask(body, ip):
         if mem: return 200, dict(mem[0], steps=json.loads(mem[0]['steps']), source='memory-stale')
         return 503, {'error': 'The language model is not answering right now (this demo has a spending cap and a rate limit). Everything else on the page works without it; try again in a minute.'}
     at = time.time()
-    if r.get('failed') or not r['answer']: return 200, dict(r, at=at, source='model')     # a failed run is not remembered
+    if r.get('failed') or not r['answer'] or not r['steps']: return 200, dict(r, at=at, source='model')     # a failed run, or a reply that read no data (a refusal, an off-topic question), is not remembered
     on_db(lambda: S['store'].q(REMEMBER, key=key, ctx=ctxk, text=text, answer=r['answer'], model=r['model'], at=at,
                                 steps=json.dumps(r['steps']), site=site or ''))
     return 200, dict(r, at=at, source='model')
