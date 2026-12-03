@@ -1,5 +1,5 @@
 """Every question the app, the agent and the measurement ask, as Cypher on the Relate store."""
-import functools, math
+import functools, math, re
 import relate
 import walk
 
@@ -210,7 +210,7 @@ class Store:
         alts = sorted(alts, key=lambda a: -(a['up_km'] or 0))[:2]
         return dict(i=r['i'], name=r['name'], form=r['form'], along=round(along, 3), snap_m=round(d), lon=round(p[0], 5), lat=round(p[1], 5), up_km=r['up_km'], ctry=r['ctry'], alts=alts)
 
-    def snap_big(self, lon, lat, radius=1200.0):
+    def snap_big(self, lon, lat, radius=1200.0, prefer=None):
         """For a place (a town's centre or a postcode), not a tap: the biggest river within radius, at its nearest point.
         Braids of the same river count as the same size, so the named channel wins over an unnamed one beside it."""
         near = []
@@ -218,6 +218,11 @@ class Store:
             d, along, p = nearest_on_line(decode_polyline(r['line']), lon, lat)
             if d <= radius: near.append((d, p, r))
         if not near: return None
+        pw = re.sub(r'^(river|the)\s+', '', (prefer or '').strip().lower())
+        named = [c for c in near if pw and c[2]['name'] and pw in c[2]['name'].lower()]
+        if named:      # the question names the river ("the Calder at Hebden Bridge"): the nearest reach of that river
+            d, p, r = min(named, key=lambda c: c[0])
+            return dict(name=r['name'], snap_m=round(d), lon=round(p[0], 5), lat=round(p[1], 5))
         top = max(c[2]['up_km'] or 0 for c in near)
         big = [c for c in near if (c[2]['up_km'] or 0) >= 0.8 * top]
         d, p, r = min(big, key=lambda c: (not c[2]['name'], c[0]))

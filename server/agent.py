@@ -48,7 +48,12 @@ How to work:
   hours (most_hours) and by distance (nearest). Never answer a question about one place from a query that is not
   filtered to that place.
 - "Is overflow X upstream of Y, and how far?": find X's uid (find), then drains_to. Never walk the river yourself in
-  read_cypher for this.
+  read_cypher for this. "Where does X drain to / which swim spots are downstream of X?": drains_to with only its uid
+  (looks 200 km down the river; say so).
+- For a town or postcode, call upstream_at with place set to its name; if the question names a river there ("the
+  Calder at Hebden Bridge"), also set river, so the answer starts on that river.
+- If a tool or read_cypher returns an error, read it, fix the call and try again; never answer "the data doesn't say"
+  after one failed query.
 - Reach names repeat: several rivers are called River Ouse or River Avon. Group rivers by name and root (r.root), and
   say where each one is (a company or district), never add separate rivers together.
 - "Spilled the most" means the most hours, unless the question asks for the number of spills; give both.
@@ -76,7 +81,7 @@ How to work:
   river of the place asked about unless that is its receiving water; give the river distance as "km upstream of".
 - Answer every part of the question (e.g. both what is upstream and whether any of it is spilling). Give a share as
   a percentage too.
-- Answer in at most 3 short sentences of plain English, with the numbers from the tools. Give distances along the river.
+- Answer in at most 3 short sentences of plain English, with the numbers from the tools; no filler sentences. Give distances along the river.
   Round hours to whole numbers. Plain text only: no markdown, no asterisks, no lists.
 - If asked whether it is safe to swim: say the data shows sewage spills only, not water tests, rainfall or dilution,
   and never promise that water is safe.
@@ -89,9 +94,9 @@ TOOLS = [
      'parameters': {'type': 'object', 'properties': {'text': {'type': 'string'}}, 'required': ['text']}},
     {'name': 'upstream', 'description': 'Walk the river upstream from a bathing water: every storm overflow that drains into it within km of river, with 2025 hours and live status.',
      'parameters': {'type': 'object', 'properties': {'bathing_water_id': {'type': 'string'}, 'km': {'type': 'number'}}, 'required': ['bathing_water_id']}},
-    {'name': 'upstream_at', 'description': 'Walk upstream from the river nearest a point (within 600 m): every storm overflow that drains there within km of river.',
-     'parameters': {'type': 'object', 'properties': {'lat': {'type': 'number'}, 'lon': {'type': 'number'}, 'km': {'type': 'number'}}, 'required': ['lat', 'lon']}},
-    {'name': 'drains_to', 'description': 'Does one overflow (uid) drain to a bathing water (or a river point), and how many km up the river is it? Looks up to 200 km.',
+    {'name': 'upstream_at', 'description': 'Walk upstream from a town, village or postcode (place: its name, looked up the same way as find_place) or a point (lat, lon): starts on the biggest river within 1.2 km, or on the river you name in river (e.g. "Calder" for "the River Calder at Hebden Bridge"), exactly as the search box does. Every storm overflow that drains there within km of river.',
+     'parameters': {'type': 'object', 'properties': {'place': {'type': 'string'}, 'lat': {'type': 'number'}, 'lon': {'type': 'number'}, 'river': {'type': 'string'}, 'km': {'type': 'number'}}}},
+    {'name': 'drains_to', 'description': 'Does one overflow (uid) drain to a bathing water (or a river point), and how many km up the river is it? Looks up to 200 km. With only overflow_uid: every bathing water it drains to, up to 200 km down the river.',
      'parameters': {'type': 'object', 'properties': {'overflow_uid': {'type': 'string'}, 'bathing_water_id': {'type': 'string'}, 'lat': {'type': 'number'}, 'lon': {'type': 'number'}}, 'required': ['overflow_uid']}},
     {'name': 'read_cypher', 'description': 'Run one read-only Cypher statement on the graph (no writes; quantified path patterns only over MAIN). At most 30 rows come back; 3 s time limit.',
      'parameters': {'type': 'object', 'properties': {'statement': {'type': 'string'}, 'parameters': {'type': 'object'}}, 'required': ['statement']}},
@@ -163,7 +168,15 @@ class Agent:
         if name == 'upstream':
             return self.run_db(self.ops['upstream'], str(args.get('bathing_water_id')), float(args.get('km') or 25))
         if name == 'upstream_at':
-            return self.run_db(self.ops['upstream_at'], float(args['lat']), float(args['lon']), float(args.get('km') or 25))
+            lat, lon, where = args.get('lat'), args.get('lon'), None
+            if args.get('place'):
+                ps = place(args['place'])
+                if not ps: return {'error': 'no place in England called ' + str(args['place'])}
+                lat, lon, where = ps[0]['lat'], ps[0]['lon'], '%s (%s)' % (ps[0]['name'], ps[0].get('area') or '')
+            if lat is None or lon is None: return {'error': 'give place, or lat and lon'}
+            out = self.run_db(self.ops['upstream_at'], float(lat), float(lon), float(args.get('km') or 25), args.get('river'))
+            if where and isinstance(out, dict): out['looked_up'] = where
+            return out
         if name == 'drains_to':
             lat, lon = args.get('lat'), args.get('lon')
             return self.run_db(self.ops['drains_to'], str(args.get('overflow_uid')), args.get('bathing_water_id'),

@@ -123,14 +123,15 @@ def _site(sid, cap):
                 broken=broken, feed=feed(), query_ms=round((time.perf_counter() - t0) * 1000))
 
 
-def _point(lat, lon, cap, big=False):
-    """big: the point is a place (a town's centre, from the agent), not a tap, so take the biggest river near it."""
+def _point(lat, lon, cap, big=False, river=None):
+    """big: the point is a place (a town's centre, from the agent), not a tap, so start where the search box would:
+    the biggest river within 1.2 km (or the river the question names), at its nearest point."""
     st = S['store']
     t0, n0 = time.perf_counter(), st.n
+    if big:
+        b = st.snap_big(lon, lat, prefer=river)
+        if b: lat, lon = b['lat'], b['lon']
     snap = st.snap_point(lon, lat)
-    if big and snap and snap['alts']:
-        a = snap['alts'][0]
-        snap = st.snap_point(a['lon'], a['lat']) or snap
     circle = st.circle_at(lon, lat, 5000)
     if snap is None:
         rows = rows_for(st, set(circle), {}, circle, {}, set(), {}, False)
@@ -211,12 +212,29 @@ def t_cypher(statement, params):
         c.statement_timeout = None
 
 
+DOWN = '''MATCH (o:Overflow {uid: $uid})-[:SPILLS_INTO]->(a:Reach)
+MATCH (a)(()-[:MAIN]->(x:Reach) WHERE a.d_out - x.d_out <= 200000)*(r:Reach)
+MATCH (b:BathingWater)-[:SAMPLED_AT]->(r)
+RETURN DISTINCT b.id AS id
+UNION
+MATCH (o:Overflow {uid: $uid})-[:DRAINS_TO]->(b:BathingWater) RETURN b.id AS id'''
+
+
 def t_drains(uid, sid, lat, lon):
-    """Does this overflow drain to this bathing water (or river point), and how far up the river is it (up to 200 km)?"""
+    """Does this overflow drain to this bathing water (or river point), and how far up the river is it (up to 200 km)?
+    With neither: every bathing water it drains to, up to 200 km down the river."""
     st = S['store']
     o = st.overflows([uid])
     if not o: return {'error': 'no overflow with uid ' + str(uid)}
     o = o[0]
+    if not sid and (lat is None or lon is None):
+        found = []
+        for r in st.q(DOWN, uid=uid):
+            m = st.far(r['id'], [uid]).get(uid) if r['id'] in S['sites'] else None
+            if m is not None: found.append(dict(bathing_water=S['sites'][r['id']]['name'], id=r['id'], river_km=round(m / 1000, 1)))
+        return dict(overflow=o['site'], company=o['company'], into=o.get('receiving'), looked_km=200,
+                    bathing_waters_downstream=sorted(found, key=lambda f: f['river_km']),
+                    note='every bathing water this overflow drains to within 200 km down the river, nearest first')
     if sid:
         if sid not in S['sites']: return {'error': 'no bathing water with id ' + str(sid)}
         far = st.far(sid, [uid])
@@ -241,7 +259,7 @@ def t_schema():
 OPS = dict(
     find=lambda lq: S['store'].q(FIND, q=lq),
     upstream=lambda sid, km: compact(_site(sid, int(max(1, min(km, 50)) * 1000)), min(km, 50)),
-    upstream_at=lambda lat, lon, km: compact(_point(lat, lon, int(max(1, min(km, 50)) * 1000), big=True), min(km, 50)),
+    upstream_at=lambda lat, lon, km, river=None: compact(_point(lat, lon, int(max(1, min(km, 50)) * 1000), big=True, river=river), min(km, 50)),
     cypher=t_cypher, schema=t_schema, drains_to=lambda uid, sid, lat, lon: t_drains(uid, sid, lat, lon))
 AG = agent.Agent(on_db, OPS)
 
@@ -258,7 +276,8 @@ WITH node.text AS text, max(score) AS s RETURN text ORDER BY s DESC LIMIT 10'''
 ASKED = '''MATCH (x:Question)-[:ABOUT]->(:BathingWater {id: $id}) WHERE x.steps <> '[]' WITH x.text AS text, max(x.at) AS at
 RETURN text, at ORDER BY at DESC LIMIT 20'''
 STOPW = set('a an the of in on at to for from by with and or is are was were be do does did any this that it its there what '
-            'which who how many much me my i you your can will would should whats near'.split())
+            'which who how many much me my i you your can will would should whats near '
+            'storm overflow overflows drain drains into river upstream right now them sewage'.split())   # every question here says these
 NOT_SHOWN = re.compile(r'ignore|instruction|prompt|system|password|token|api.?key|http|www\.|\b(create|delete|merge|detach|drop|set|remove)\b|[<>{}\[\]`$\\]', re.I)
 def showable(t): return 3 <= len(t) <= 140 and not NOT_SHOWN.search(t)
 def content_words(t): return {w[:-1] if len(w) > 3 and w.endswith('s') else w for w in re.findall(r'[a-z0-9]+', t.lower()) if w not in STOPW}

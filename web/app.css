@@ -180,3 +180,4 @@ body:not([data-view=home]) .mapkey{display:none}
 .tree li.o.sp .on{color:var(--carmine);font-weight:600} .tree li.o.sp .on::before{background:var(--carmine);border-color:var(--carmine)}
 .tree code,.gv code{font:12px ui-monospace,Menlo,monospace;color:var(--ink)}
 .tree details{margin-top:12px;padding-top:6px}
+li > code{overflow-wrap:anywhere;word-break:break-word}
