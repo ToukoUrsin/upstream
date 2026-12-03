@@ -6,6 +6,7 @@ COPY server server
 COPY scripts/live_sources.json scripts/live_sources.json
 COPY web web
 COPY store store
-ENV PORT=8080 PYTHONUNBUFFERED=1
+# the image's filesystem is thrown away on every restart, so the server can write to the store in place
+ENV PORT=8080 PYTHONUNBUFFERED=1 STORE_RW=/app/store/upstream.rl
 EXPOSE 8080
 CMD ["python", "server/app.py"]
