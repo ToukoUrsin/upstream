@@ -429,7 +429,7 @@ function renderFacts(d) {
         '<td class="num">' + dist(o) + '</td><td class="num">' + (o.hours == null ? '–' : fmt(o.hours) + '\u00a0h') + '</td><td>' + liveText(o) + (o.status === 1 ? '<span class="s">' + since(o.status_since) + '</span>' : '') + '</td></tr>').join('') +
       '</tbody></table>' + (more ? '<button class="toggle more" type="button" data-more="' + key + '">Show all ' + rows.length + '</button>' : '');
   };
-  if (A.length) h += tbl(!s.on_network ? 'Within 5\u00a0km' : showCircle ? 'Draining here, and in the circle' : 'Draining here, nearest first', A,
+  if (A.length) h += tbl(!s.on_network ? 'Within 5\u00a0km' : showCircle && A.some(o => o.role !== 'upstream' && o.role !== 'direct') ? 'Draining here, then the rest of the circle' : 'Draining here, nearest first', A,
     o => o.river_m != null ? km(o.river_m) : o.circle_m != null ? km(o.circle_m) : '', s.on_network ? 'By river' : 'Away', 'A');
   if (B.length) h += tbl('Further up the river than ' + capkm + '\u00a0km', B, o => km(o.far_m), 'By river', 'B');
   if (C.length) h += tbl('Listed by the water company, not connected on the river map', C, o => o.circle_m != null ? km(o.circle_m) + ' away' : '', 'Straight line', 'C');
