@@ -104,6 +104,8 @@ pre{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(-
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button{font:400 13px/1.2 var(--sans);white-space:nowrap;color:var(--prussian);background:var(--paper);border:1px solid var(--rule);border-radius:999px;padding:8px 12px;cursor:pointer;min-height:36px}
 .chips button:hover{border-color:var(--prussian)}
+.chips .asked{flex-basis:100%;margin-top:4px} .chips button[data-q]{white-space:normal;text-align:left}
+.rel{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px} .rel .small{flex-basis:100%} .rel button{font:400 13px/1.25 var(--sans);text-align:left;color:var(--prussian);background:var(--paper);border:1px solid var(--rule);border-radius:999px;padding:8px 12px;cursor:pointer;min-height:36px} .rel button:hover{border-color:var(--prussian)}
 .answer{margin:14px 0 0;padding:14px;background:var(--paper);border:1px solid var(--rule);border-radius:10px}
 .answer p{margin:0 0 8px;font:400 17px/1.45 var(--serif)}
 .answer p.small{font:400 13px/1.45 var(--sans);color:var(--sepia)}

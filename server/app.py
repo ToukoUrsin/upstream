@@ -4,8 +4,10 @@
 GET  /api/site/<id>?cap=m          every overflow upstream of a bathing water (river walk), the 5 km circle, live status
 GET  /api/point?lat=&lon=&cap=m    the same for any point on a river (the reach nearest the point, within 600 m)
 GET  /api/snap?lat=&lon=          the biggest river near a place (a town's centre), for "trace the river nearest"
+GET  /api/asked?site=<id>           the questions already answered about a bathing water ((:Question)-[:ABOUT]->)
 GET  /api/now                       bathing waters with an overflow spilling upstream right now (one-hop DRAINS_TO query)
-POST /api/ask {q, site|lat,lon}     the question box: a tool-using agent over the graph (server/agent.py)
+POST /api/ask {q, site|lat,lon}     the question box: a tool-using agent over the graph (server/agent.py), with similar
+                                    questions the graph already holds (full-text index over Question.text)
 GET  /api/health
 
 Writes into the same store while it serves: every 10 minutes the live feeds are diffed into it (server/live.py), and
@@ -38,6 +40,7 @@ def open_store():
     st = Store(path, read_only=False)
     S['store'], S['sites'] = st, {x['id']: x for x in st.sites()}
     ready.set()
+    st.q("CREATE FULLTEXT INDEX questions IF NOT EXISTS FOR (x:Question) ON EACH [x.text]")   # finds similar stored questions
     print('store open', path, file=sys.stderr)
 
 
@@ -244,6 +247,13 @@ AG = agent.Agent(on_db, OPS)
 REMEMBER = '''CREATE (x:Question {key: $key, ctx: $ctx, text: $text, answer: $answer, model: $model, at: $at, steps: $steps})
 WITH x OPTIONAL MATCH (b:BathingWater {id: $site})
 FOREACH (_ IN CASE WHEN b IS NULL THEN [] ELSE [1] END | CREATE (x)-[:ABOUT]->(b))'''
+# similar questions already answered in the same place (full-text over Question.text), and the questions asked about one
+# bathing water
+RELATED = '''CALL db.index.fulltext.queryNodes('questions', $q) YIELD node, score
+WITH node, score WHERE score >= 1.0 AND node.ctx = $ctx AND node.key <> $key
+WITH node.text AS text, max(score) AS s RETURN text ORDER BY s DESC LIMIT 3'''
+ASKED = '''MATCH (x:Question)-[:ABOUT]->(:BathingWater {id: $id}) WITH x.text AS text, max(x.at) AS at
+RETURN text, at ORDER BY at DESC LIMIT 5'''
 RECALL = '''MATCH (x:Question {key: $key, ctx: $ctx}) RETURN x.answer AS answer, x.model AS model, x.at AS at, x.steps AS steps
 ORDER BY x.at DESC LIMIT 1'''
 LIVE_Q = re.compile(r'\b(now|right now|currently|current|today|tonight|live|at the moment|spilling|is it safe)\b', re.I)
@@ -260,9 +270,8 @@ def limited(ip):
     h.append(now); g.append(now); return False
 
 
-def ask(body, ip):
+def parse_q(body):
     text = ' '.join(str(body.get('q') or '').split())[:300]
-    if len(text) < 3: return 400, {'error': 'Ask a question about a river, lake or beach.'}
     site = body.get('site') if body.get('site') in S['sites'] else None
     ctx = {}
     if site: ctx = dict(site=site, name=S['sites'][site]['name'])
@@ -271,6 +280,26 @@ def ask(body, ip):
         except (TypeError, ValueError): ctx = {}
     key = re.sub(r'[^a-z0-9 ]', '', text.lower())
     ctxk = site or ('%.4f,%.4f' % (ctx['lat'], ctx['lon']) if 'lat' in ctx else '')
+    return text, site, ctx, key, ctxk
+
+
+def related(text, key, ctx):
+    words = ' '.join(re.findall(r'[A-Za-z0-9]+', text))
+    try: return [r['text'] for r in on_db(lambda: S['store'].q(RELATED, q=words, key=key, ctx=ctx))] if words else []
+    except Exception as e: print('related failed', repr(e)[:200], file=sys.stderr); return []
+
+
+def ask(body, ip):
+    code, out = _ask(body, ip)
+    if code == 200:     # point to similar questions the graph already holds
+        text, _, _, key, ctxk = parse_q(body)
+        out['related'] = related(text, key, ctxk)
+    return code, out
+
+
+def _ask(body, ip):
+    text, site, ctx, key, ctxk = parse_q(body)
+    if len(text) < 3: return 400, {'error': 'Ask a question about a river, lake or beach.'}
     mem = on_db(lambda: S['store'].q(RECALL, key=key, ctx=ctxk))
     # a stored answer is reused for good, unless the question or the answer is about live status and the feeds have been
     # read since it was given
@@ -366,6 +395,10 @@ class H(BaseHTTPRequestHandler):
                 try: lat, lon = float(qs['lat'][0]), float(qs['lon'][0])
                 except Exception: return self.js(400, {'error': 'Give lat and lon as numbers.'})
                 return self.js(200, on_db(_snap, lat, lon))
+            if path == '/api/asked':
+                sid = (qs.get('site') or [''])[0]
+                if sid not in S['sites']: return self.js(404, {'error': 'no such bathing water'})
+                return self.js(200, on_db(lambda: S['store'].q(ASKED, id=sid)))
             return self.js(404, {'error': 'no such endpoint'})
         if path == '/': path = '/index.html'
         f = os.path.normpath(os.path.join(WEB, path.lstrip('/')))

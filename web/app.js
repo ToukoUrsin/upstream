@@ -185,7 +185,15 @@ function askBox(el, kind, ctx, key) {
     '<div class="chips">' + ASKS[kind].map(q => '<button type="button">' + esc(q) + '</button>').join('') + '</div><div class="out" aria-live="polite"></div></div>';
   const inp = el.querySelector('input'), btn = el.querySelector('button[type=submit]'), out = el.querySelector('.out');
   let busy = false, lastQ = '', lastT = 0;
-  if (ANS[key] && ANS[key].html) { out.innerHTML = ANS[key].html; inp.value = ANS[key].q; }
+  const chipsEl = el.querySelector('.chips');
+  const bindChips = root => root.querySelectorAll('button[data-q]').forEach(b => b.onclick = () => go(b.dataset.q));
+  // the questions the graph already holds about this water ((:Question)-[:ABOUT]->(:BathingWater)) join the suggestions
+  if (ctx.site) fetch('/api/asked?site=' + encodeURIComponent(ctx.site)).then(r => r.ok ? r.json() : []).then(rows => {
+    const have = new Set(ASKS[kind].map(q => q.toLowerCase()));
+    const more = rows.map(r => r.text).filter(t => t && !have.has(t.toLowerCase())).slice(0, 3);
+    if (more.length && el.isConnected) { chipsEl.insertAdjacentHTML('beforeend', '<span class="small asked">Asked here before:</span>' + more.map(q => '<button type="button" data-q="' + esc(q) + '">' + esc(q) + '</button>').join('')); bindChips(chipsEl); }
+  }).catch(() => {});
+  if (ANS[key] && ANS[key].html) { out.innerHTML = ANS[key].html; inp.value = ANS[key].q; bindChips(out); }
   const go = async q => {
     q = q.trim(); if (busy || q.length < 3 || (q === lastQ && Date.now() - lastT < 3000)) return;   // a double click or Enter right after an answer does not ask again
     busy = true; btn.disabled = true; inp.value = q;
@@ -203,7 +211,8 @@ function askBox(el, kind, ctx, key) {
       ' <span class="small">' + s.ms + ' ms' + (s.rows != null ? ' · ' + s.rows + ' rows' : '') + (s.error ? ' · refused: ' + esc(s.error) : '') + '</span></li>').join('');
     const html = '<div class="answer">' + esc(d.answer.replace(/\*\*?([^*]+)\*\*?/g, '$1')).split(/\n+/).map(p => '<p>' + p + '</p>').join('') + '<p class="small">' + src + '</p>' +
       (steps ? '<details><summary>How the agent found this (' + d.steps.length + ' tool call' + (d.steps.length === 1 ? '' : 's') + ')</summary><ol>' + steps + '</ol></details>' : '') + '</div>';
-    out.innerHTML = html; ANS[key] = {q, html};
+    const rel = (d.related || []).length ? '<div class="rel"><span class="small">Similar questions the graph has answered:</span>' + d.related.map(t => '<button type="button" data-q="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' : '';
+    out.innerHTML = html + rel; bindChips(out); ANS[key] = {q, html: html + rel};
     try { sessionStorage.setItem('ans', JSON.stringify(ANS)); } catch (e) {}
   };
   el.querySelector('form').onsubmit = e => {
