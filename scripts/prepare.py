@@ -37,10 +37,25 @@ outlets = {nid for nid, cat in c.execute("select id, hydro_node_category from hy
 # from the water below it. Two conservative fixes, repeated until nothing changes:
 # 1) at a node where 2+ links end and none start, reverse the one link that shares its name with another link ending
 #    there and whose far end joins a route to the sea (the shortest such route);
-# 2) join a dead end (no outflow, not an outlet) to the start of the nearest link within REPAIR_GAP_M that reaches the sea.
+# 2) join a dead end (no outflow, not an outlet) to the start of the nearest link within REPAIR_GAP_M that reaches the sea;
+# 3) at a node where 2+ links start, reverse a same-named one that dead-ends with no way on (a side channel drawn backwards);
+# 4) an inland 'outlet' (the Thames has one in Oxford) where a same-named link starts within REPAIR_GAP_M: join them;
+# 5) a link with nothing flowing in whose start lies within DIV_M of a same-named river's line: a side channel fed by it.
+# Every join is checked not to make a loop.
 import heapq
 REPAIR_GAP_M = 150
-bridges = []; reversed_ids = []
+DIV_M = 75              # a channel starting this close to a same-named river's line is a side channel of it
+bridges = []; reversed_ids = []; false_outlets = set(); n_div = 0
+DBG = int(os.environ.get('DBG', -1))
+def reaches_down(a, b, limit=20000):
+    """True if b is reachable from a going downstream (so an edge b -> a would make a loop)."""
+    st = [a]; seen = {a}
+    while st and len(seen) < limit:
+        x = st.pop()
+        if x == b: return True
+        for y in dn[x]:
+            if y not in seen: seen.add(y); st.append(y)
+    return False
 def sea_routes():
     bs = collections.defaultdict(list)
     for L in links: bs[L['s']].append(L['i'])
@@ -87,10 +102,58 @@ for _ in range(5):
         cand = [(starts[int(k)][1].distance(p), starts[int(k)][0]) for k in stree.query(p.buffer(REPAIR_GAP_M))]
         cand = [c for c in cand if c[0] <= REPAIR_GAP_M and c[1] != i]
         if cand: bridges.append((i, min(cand)[1])); br += 1
+    ds, bs, dn = sea_routes()
+    # 3) a node where 2+ links start: a same-named one that dead-ends with no way on was digitised backwards
+    #    (a side channel drawn from where it leaves the river). Reverse it so it flows into that node.
+    be = collections.defaultdict(list)
+    for L in links: be[L['e']].append(L['i'])
+    for N, js in list(bs.items()):
+        if len(js) < 2: continue
+        for j in js:
+            L = links[j]
+            if ds[j] < math.inf or dn[j] or L['e'] in outlets or not L['name']: continue
+            if not any(k != j and links[k]['name'] == L['name'] and ds[k] < math.inf for k in js): continue
+            L['s'], L['e'] = L['e'], L['s']; L['geom'] = L['geom'].reverse(); rev += 1; reversed_ids.append(j)
+    ds, bs, dn = sea_routes()
+    be = collections.defaultdict(list)
+    for L in links: be[L['e']].append(L['i'])
+    targets = {b for _, b in bridges}
+    named_lines = [i for i in range(len(links)) if links[i]['name'] and ds[i] < math.inf]
+    ltree = STRtree([links[i]['geom'] for i in named_lines])
+    for L in links:
+        i = L['i']
+        if not L['name']: continue
+        # 4) false outlet: a river 'outlet' inland where the same river carries on from a link starting within REPAIR_GAP_M
+        if L['e'] in outlets and not bs.get(L['e']) and i not in false_outlets:
+            p = Point(L['geom'].coords[-1])
+            cand = [(starts[int(k)][1].distance(p), starts[int(k)][0]) for k in stree.query(p.buffer(REPAIR_GAP_M))]
+            cand = sorted(c for c in cand if c[0] <= REPAIR_GAP_M and c[1] != i and links[c[1]]['name'] == L['name'] and not reaches_down(c[1], i))
+            if cand: bridges.append((i, cand[0][1])); false_outlets.add(i); br += 1; continue
+            # ...or ends on the line of the same-named river: a side channel. Which way it flows is not in the data;
+            # take the way that runs downhill in distance to the sea (from the river if the river point is farther out).
+            cand = [(links[named_lines[int(k)]]['geom'].distance(p), named_lines[int(k)]) for k in ltree.query(p.buffer(DIV_M))]
+            cand = sorted(c for c in cand if c[0] <= DIV_M and c[1] != i and links[c[1]]['name'] == L['name'])
+            outs = [k for k in bs.get(L['s'], []) if k != i and ds[k] < math.inf]
+            if i == DBG: print('DBG', i, cand[:3], outs, file=sys.stderr)
+            if not cand or not outs: continue
+            k = cand[0][1]; K = links[k]
+            touch = ds[k] + K['len'] * (1 - K['geom'].project(p, normalized=True))
+            here = min(ds[o] + links[o]['len'] for o in outs)
+            if touch > here and not any(reaches_down(o, k) for o in outs):
+                L['s'], L['e'] = L['e'], L['s']; L['geom'] = L['geom'].reverse(); reversed_ids.append(i); rev += 1
+                bridges.append((k, i)); false_outlets.add(i); n_div += 1; br += 1
+            elif touch <= here and not reaches_down(k, i):
+                bridges.append((i, k)); false_outlets.add(i); br += 1
+        # 5) distributary: a link with nothing flowing in whose start sits on the line of a same-named river takes water from it
+        elif not be.get(L['s']) and i not in targets and ds[i] < math.inf:
+            p = Point(L['geom'].coords[0])
+            cand = [(links[named_lines[int(k)]]['geom'].distance(p), named_lines[int(k)]) for k in ltree.query(p.buffer(DIV_M))]
+            cand = sorted(c for c in cand if c[0] <= DIV_M and c[1] != i and links[c[1]]['name'] == L['name'] and not reaches_down(i, c[1]))
+            if cand: bridges.append((cand[0][1], i)); targets.add(i); n_div += 1; br += 1
     ds, bs, dn = sea_routes(); n_rev += rev
     if not rev and not br: break
-print('repair: reversed', n_rev, 'bridged', len(bridges), 'links with no route to the sea', no_route_before, '->', sum(x == math.inf for x in ds), file=sys.stderr)
-json.dump(dict(reversed=n_rev, bridged=len(bridges), gap_m=REPAIR_GAP_M, no_route_before=no_route_before, no_route_after=sum(x == math.inf for x in ds)),
+print('repair: reversed', n_rev, 'bridged', len(bridges), 'false outlets', len(false_outlets), 'side channels', n_div, 'links with no route to the sea', no_route_before, '->', sum(x == math.inf for x in ds), file=sys.stderr)
+json.dump(dict(reversed=n_rev, bridged=len(bridges), false_outlets=len(false_outlets), side_channels=n_div, gap_m=REPAIR_GAP_M, side_channel_m=DIV_M, no_route_before=no_route_before, no_route_after=sum(x == math.inf for x in ds)),
           open(os.path.join(OUT, 'repair.json'), 'w'))
 by_start = bs
 flows = [(L['i'], j) for L in links for j in by_start.get(L['e'], []) if j != L['i']] + bridges
@@ -133,7 +196,7 @@ for L in links:
     mid = L['geom'].interpolate(0.5, normalized=True)
     mx, my = to_wgs(mid.x, mid.y)
     reach_rows.append(dict(i=L['i'], name=L['name'], form=L['form'], len=round(L['len'], 1), d_out=round(d_out[L['i']], 1) if d_out[L['i']] < math.inf else -1,
-                           ends_at_sea=L['e'] in outlets, lon=round(mx, 5), lat=round(my, 5), geom=coords))
+                           ends_at_sea=L['e'] in outlets and L['i'] not in false_outlets, lon=round(mx, 5), lat=round(my, 5), geom=coords))
 tree = STRtree([L['geom'] for L in links])
 
 def snap(x, y, maxd, prefer_name=None):
@@ -261,7 +324,7 @@ def snap_bathing(x, y, kind, name):
     return i, dict(snap_m=round(best[0], 1), along=round(frac, 3))
 
 bws = []
-mouths = [L for L in links if L['e'] in outlets]
+mouths = [L for L in links if L['e'] in outlets and L['i'] not in false_outlets]
 mtree = STRtree([Point(L['geom'].coords[-1]) for L in mouths])
 for b in json.load(open(os.path.join(RAW, 'bathing_waters.json'))):
     sp = b.get('samplingPoint') or {}

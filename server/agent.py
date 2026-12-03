@@ -1,0 +1,165 @@
+"""The question box: a small tool-using agent whose memory and evidence live in the Relate graph.
+
+The model never sees the data directly. It calls tools that run Cypher on the embedded store (the same three tools
+Relate's own MCP server offers, get_schema and read_cypher, plus the river walk and a place lookup), and every answer
+is written back into the graph:
+  (:Question {text, answer, model, at, steps})-[:ABOUT]->(:BathingWater)
+so the next person who asks the same thing about the same place gets it at once, with the queries that produced it,
+even when the model is unavailable.
+
+LLM: any OpenAI-compatible chat endpoint (OPENAI_BASE_URL, OPENAI_API_KEY, MODEL). The live demo uses a capped relay
+that serves gpt-6-luna; no key is needed to run anything else in this repo."""
+import json, os, re, time, urllib.request, urllib.parse
+
+BASE = os.environ.get('OPENAI_BASE_URL', 'https://api.openai.com/v1').rstrip('/')
+KEY = os.environ.get('OPENAI_API_KEY', '')
+MODEL = os.environ.get('MODEL', 'gpt-6-luna')
+MAX_ROUNDS = 6
+
+SYSTEM = """You answer questions from swimmers, rowers and paddlers in England about storm overflows (sewage spills)
+that drain into a river, lake or bathing water. You can only know what the tools return; never guess numbers.
+
+The data is a Relate graph database (Cypher):
+(:Reach {i, name, form, len, d_out})-[:FLOWS_TO]->(:Reach)   stretches of river from OS Open Rivers, following the water
+(:Overflow {uid, site, company, receiving, spills, hours, status, status_since, last_end})-[:SPILLS_INTO {along}]->(:Reach)
+   hours/spills: 2025 annual return. status: 1 spilling now, 0 not spilling, -1 monitor offline, null no live feed.
+   status_since and last_end are epoch milliseconds.
+(:Overflow)-[:HAD]->(:Spill {start, end, first_seen})            spills seen starting in the live feeds
+(:BathingWater {id, name, kind, classification, district})-[:SAMPLED_AT]->(:Reach)
+(:Overflow)-[:DRAINS_TO {river_m, direct}]->(:BathingWater)    precomputed: the overflow is upstream within 25 km of river,
+   or (direct) straight into the sea or estuary within 2 km of a coastal site
+(:Company {name})-[:OPERATES]->(:Overflow)
+(:FeedRun {at, sources, changed})                               each live refresh (at: epoch seconds)
+
+How to work:
+- Questions about one place (the one the user is looking at, or one they name) are answered with upstream (a bathing
+  water id) or upstream_at (a place or postcode, through find_place). Its result already ranks the overflows by 2025
+  hours (most_hours) and by distance (nearest). Never answer a question about one place from a query that is not
+  filtered to that place. Never write variable-length patterns yourself.
+- "Spilled the most" means the most hours, unless the question asks for the number of spills; give both.
+- Use find to turn a name into a bathing water id. Use read_cypher for questions across England (counts, rankings,
+  companies). DRAINS_TO reaches 25 km up the river, so say "within 25 km of river" when you use it. For example, swim
+  spots with an overflow spilling upstream right now:
+  MATCH (o:Overflow {status: 1})-[:DRAINS_TO]->(b:BathingWater)
+  RETURN b.name AS swim_spot, count(DISTINCT o) AS spilling ORDER BY spilling DESC LIMIT 30
+- One overflow can drain to several bathing waters: when you sum or count overflows across DRAINS_TO, use
+  WITH DISTINCT o first, or you count it once per bathing water.
+- Answer in at most 3 short sentences of plain English, with the numbers from the tools. Give distances along the river.
+  Round hours to whole numbers. Plain text only: no markdown, no asterisks, no lists.
+- If asked whether it is safe to swim: say the data shows sewage spills only, not water tests, rainfall or dilution,
+  and never promise that water is safe.
+- If a question is not about rivers, swimming, overflows or this data, say what you can help with instead."""
+
+TOOLS = [
+    {'name': 'find', 'description': 'Search bathing waters, rivers and overflows by name (full-text). Returns ids.',
+     'parameters': {'type': 'object', 'properties': {'text': {'type': 'string'}}, 'required': ['text']}},
+    {'name': 'find_place', 'description': 'Look up an English town, village or postcode. Returns latitude and longitude.',
+     'parameters': {'type': 'object', 'properties': {'text': {'type': 'string'}}, 'required': ['text']}},
+    {'name': 'upstream', 'description': 'Walk the river upstream from a bathing water: every storm overflow that drains into it within km of river, with 2025 hours and live status.',
+     'parameters': {'type': 'object', 'properties': {'bathing_water_id': {'type': 'string'}, 'km': {'type': 'number'}}, 'required': ['bathing_water_id']}},
+    {'name': 'upstream_at', 'description': 'Walk upstream from the river nearest a point (within 600 m): every storm overflow that drains there within km of river.',
+     'parameters': {'type': 'object', 'properties': {'lat': {'type': 'number'}, 'lon': {'type': 'number'}, 'km': {'type': 'number'}}, 'required': ['lat', 'lon']}},
+    {'name': 'read_cypher', 'description': 'Run one read-only Cypher statement on the graph (no writes, no variable-length patterns). At most 30 rows come back.',
+     'parameters': {'type': 'object', 'properties': {'statement': {'type': 'string'}, 'parameters': {'type': 'object'}}, 'required': ['statement']}},
+    {'name': 'get_schema', 'description': 'Node labels, their properties, and relationship types in the graph.',
+     'parameters': {'type': 'object', 'properties': {}}},
+]
+
+WRITES = re.compile(r'\b(CREATE|MERGE|SET|DELETE|DETACH|REMOVE|DROP|LOAD|FOREACH|IN\s+TRANSACTIONS)\b', re.I)
+VARLEN = re.compile(r'\[[^\]]*\*[^\]]*\]|\)\s*\{\s*\d*\s*,?\s*\d*\s*\}|\)\s*[+*]|shortestPath|SHORTEST', re.I)
+CALLS = re.compile(r'\bCALL\b(?!\s+db\.(labels|relationshipTypes|propertyKeys|schema\.|index\.fulltext\.queryNodes))', re.I)
+
+
+def guard(statement):
+    """The same policy Relate's MCP read_cypher applies (reads only), plus no unbounded walks: the store sits in a
+    512 MB machine and a path pattern over a braided river can enumerate millions of paths."""
+    if WRITES.search(statement): return 'Only reads are allowed here.'
+    if VARLEN.search(statement): return 'Variable-length patterns are not allowed here: use the upstream tool to walk a river.'
+    if CALLS.search(statement): return 'Only db.labels, db.relationshipTypes, db.propertyKeys, db.schema.* and full-text search can be called.'
+    return None
+
+
+def lucene(text):
+    words = re.findall(r"[\w']+", text or '')[:6]
+    return ' AND '.join(w + '*' if len(w) > 2 else w for w in words) or '*'
+
+
+def place(text):
+    t = (text or '').strip()
+    pc = re.fullmatch(r'([A-Za-z]{1,2}\d[A-Za-z\d]?)\s*(\d[A-Za-z]{2})?', t)
+    try:
+        if pc and pc.group(2):
+            u = 'https://api.postcodes.io/postcodes/' + urllib.parse.quote(t)
+            r = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'upstream-demo'}), timeout=8))['result']
+            return [dict(name=r['postcode'], lat=r['latitude'], lon=r['longitude'], area=r.get('admin_district'))]
+        if pc:
+            u = 'https://api.postcodes.io/outcodes/' + urllib.parse.quote(t)
+            r = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'upstream-demo'}), timeout=8))['result']
+            return [dict(name=r['outcode'], lat=r['latitude'], lon=r['longitude'], area=', '.join(r.get('admin_district') or []))]
+        u = 'https://api.postcodes.io/places?' + urllib.parse.urlencode({'q': t, 'limit': 5})
+        rs = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'upstream-demo'}), timeout=8))['result'] or []
+        return [dict(name=r['name_1'], lat=r['latitude'], lon=r['longitude'], area=r.get('district_borough') or r.get('county_unitary'), type=r.get('local_type'))
+                for r in rs if r.get('country') == 'England']
+    except Exception:
+        return []
+
+
+class Agent:
+    def __init__(self, run_db, store_ops):
+        self.run_db = run_db          # run_db(fn, *args) runs fn on the store's own thread
+        self.ops = store_ops          # dict of callables that use the store
+
+    def tool(self, name, args):
+        if name == 'find':
+            return self.run_db(self.ops['find'], lucene(args.get('text')))
+        if name == 'find_place':
+            return place(args.get('text'))
+        if name == 'upstream':
+            return self.run_db(self.ops['upstream'], str(args.get('bathing_water_id')), float(args.get('km') or 25))
+        if name == 'upstream_at':
+            return self.run_db(self.ops['upstream_at'], float(args['lat']), float(args['lon']), float(args.get('km') or 25))
+        if name == 'read_cypher':
+            st = str(args.get('statement') or '')
+            bad = guard(st)
+            if bad: return {'error': bad}
+            return self.run_db(self.ops['cypher'], st, args.get('parameters') or {})
+        if name == 'get_schema':
+            return self.run_db(self.ops['schema'])
+        return {'error': 'unknown tool ' + name}
+
+    def chat(self, messages):
+        body = {'model': MODEL, 'messages': messages, 'max_tokens': 900,
+                'tools': [{'type': 'function', 'function': t} for t in TOOLS]}
+        req = urllib.request.Request(BASE + '/chat/completions', data=json.dumps(body).encode(),
+                                     headers={'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json', 'User-Agent': 'upstream-demo'})
+        with urllib.request.urlopen(req, timeout=60) as r: return json.load(r)
+
+    def ask(self, question, context=None):
+        """Returns {answer, steps, model}. Raises on model errors (the caller falls back to the graph's memory)."""
+        if not KEY: raise RuntimeError('no model key configured')
+        ctx = ''
+        if context and context.get('site'): ctx = '\nThe user is looking at bathing water id %s (%s).' % (context['site'], context.get('name') or '')
+        elif context and context.get('lat') is not None: ctx = '\nThe user is looking at the river point lat %.5f, lon %.5f.' % (context['lat'], context['lon'])
+        msgs = [{'role': 'system', 'content': SYSTEM + ctx + '\nNow: ' + time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())},
+                {'role': 'user', 'content': question[:500]}]
+        steps, model = [], MODEL
+        for _ in range(MAX_ROUNDS):
+            r = self.chat(msgs); model = r.get('model') or model
+            m = r['choices'][0]['message']
+            calls = m.get('tool_calls') or []
+            if not calls:
+                return dict(answer=(m.get('content') or '').strip(), steps=steps, model=model)
+            msgs.append({'role': 'assistant', 'content': m.get('content'), 'tool_calls': calls})
+            for c in calls:
+                name = c['function']['name']
+                try: args = json.loads(c['function'].get('arguments') or '{}')
+                except ValueError: args = {}
+                t0 = time.perf_counter()
+                try: out = self.tool(name, args)
+                except Exception as e: out = {'error': str(e)[:300]}
+                ms = round((time.perf_counter() - t0) * 1000)
+                text = json.dumps(out, default=str)[:6000]
+                steps.append(dict(tool=name, args=args, ms=ms, rows=len(out) if isinstance(out, list) else (len(out.get('overflows', [])) if isinstance(out, dict) and 'overflows' in out else None),
+                                  error=out.get('error') if isinstance(out, dict) else None))
+                msgs.append({'role': 'tool', 'tool_call_id': c['id'], 'content': text})
+        return dict(answer='I could not finish that in a few steps. Try asking about one place.', steps=steps, model=model)

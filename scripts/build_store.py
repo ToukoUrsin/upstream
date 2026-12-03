@@ -89,8 +89,20 @@ byname = collections.defaultdict(list)
 for b in bws: byname[(b['name'] or '').lower().strip()].append(b['id'])
 lf = [dict(uid=o['uid'], id=i) for o in ovf for n in o['official_bw'] for i in byname.get(n.lower().strip(), [])]
 batched('UNWIND $rows AS s MATCH (o:Overflow {uid: s.uid}), (b:BathingWater {id: s.id}) CREATE (o)-[:LISTED_FOR]->(b)', lf)
+# live status at build time (the server keeps it current: see server/live.py)
+meta = json.load(open(os.path.join(B, 'meta.json')))
+live = [dict(uid=l['overflow'], s=l['status'], since=l['status_start'], end=l['last_end']) for l in ld('live') if l.get('overflow')]
+for k in range(0, len(live), 5000):
+    run('UNWIND $rows AS r MATCH (o:Overflow {uid: r.uid}) SET o.status = r.s, o.status_since = r.since, o.last_end = r.end, o.checked = $t',
+        {'rows': live[k:k + 5000], 't': meta['live_fetched']})
+run('UNWIND $rows AS r WITH r WHERE r.s = 1 AND r.since IS NOT NULL MATCH (o:Overflow {uid: r.uid}) '
+    'CREATE (o)-[:HAD]->(:Spill {uid: r.uid, start: r.since, first_seen: $t})', {'rows': live, 't': meta['live_fetched']})
+run('CREATE (:FeedRun {at: $t, sources: $n, changed: $c, note: "snapshot at build time"})', {'t': meta['live_fetched'], 'n': 9, 'c': len(live)})
 run('CREATE POINT INDEX ovf_loc IF NOT EXISTS FOR (o:Overflow) ON (o.loc)')
 run('CREATE POINT INDEX bw_loc IF NOT EXISTS FOR (b:BathingWater) ON (b.loc)')
+run('CREATE POINT INDEX reach_loc IF NOT EXISTS FOR (r:Reach) ON (r.loc)')
+# names of swim spots and overflows (not every river reach: that index would cost the 512 MB server ~140 MB)
+run("CREATE FULLTEXT INDEX names IF NOT EXISTS FOR (n:BathingWater|Overflow) ON EACH [n.name, n.site, n.receiving, n.district]")
 print('bathing', len(brow), 'sampled', len(sa), 'mouth links', len(nm), 'listed_for', len(lf), time.time() - t0, file=sys.stderr)
 conn.close()
 print('store', OUT, os.path.getsize(OUT), 'bytes', time.time() - t0, file=sys.stderr)

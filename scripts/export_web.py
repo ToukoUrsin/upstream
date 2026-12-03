@@ -2,7 +2,7 @@
 """Stage 3: small files the app needs beside the store.
 web/sites.json: the bathing-water list (read from the Relate store) so the first screen renders before any query.
 server/live_map.json: live feed Id -> annual-return overflow uid (matched within 75 m by prepare.py).
-server/live_snapshot.json: the live status at build time, used until the first live refresh succeeds."""
+(The live status itself lives in the graph: build_store.py loads the build-time snapshot, server/live.py keeps it current.)"""
 import json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'server'))
 from queries import Store
@@ -23,6 +23,4 @@ live = json.load(open(os.path.join(ROOT, 'data', 'build', 'live.json')))
 meta = json.load(open(os.path.join(ROOT, 'data', 'build', 'meta.json')))
 ovf_uids = [o['uid'] for o in json.load(open(os.path.join(ROOT, 'data', 'build', 'overflows.json')))]
 json.dump({**{u: u for u in ovf_uids}, **{l['id']: l['overflow'] for l in live if l.get('overflow') and l.get('id')}}, open(os.path.join(ROOT, 'server', 'live_map.json'), 'w'), separators=(',', ':'))
-snap = {l['overflow']: [l['status'], l['status_start'], l['last_end']] for l in live if l.get('overflow')}
-json.dump({'fetched': meta['live_fetched'], 'status': snap}, open(os.path.join(ROOT, 'server', 'live_snapshot.json'), 'w'), separators=(',', ':'))
-print('sites', len(rows), 'live map', len(snap))
+print('sites', len(rows), 'live map', sum(1 for l in live if l.get('overflow')))

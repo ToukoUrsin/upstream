@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Upstream: what drains into your swim spot</title>
-<meta name="description" content="Every storm overflow that drains into an English bathing water, traced along the river network, with 2025 spill hours and live status.">
+<meta name="description" content="Every storm overflow that drains into an English river, lake or bathing water, traced along the river network in a Relate graph, with 2025 spill hours and live status.">
 <meta name="theme-color" content="#F4EFE4">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 26C12 20 10 12 16 6' stroke='%231E4D78' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='9' cy='22' r='3' fill='%23A8231C'/%3E%3C/svg%3E">
 <link rel="preload" href="/fonts/caslon-400.woff2" as="font" type="font/woff2" crossorigin>
@@ -13,31 +13,35 @@
 </head>
 <body>
 <main id="app">
-  <section id="home" class="screen" aria-labelledby="h-home">
-    <header class="mast">
-      <h1 id="h-home" class="word">Upstream</h1>
-      <p class="lede">Every storm overflow that drains into an English bathing water, traced along the river.</p>
-    </header>
-    <p class="proof" id="proof">Around England's river and lake bathing waters, a 5&nbsp;km circle flags sewer overflows that can't flow there, and misses ones that do.</p>
-    <p class="proof-link"><a href="#/how">How this was measured</a></p>
-    <label class="search">
-      <span class="sr">Find a bathing water</span>
-      <input id="q" type="search" placeholder="Find a swim spot by name, river or area" autocomplete="off" spellcheck="false">
-    </label>
-    <div id="list" class="list" aria-live="polite"></div>
-  </section>
-
-  <section id="site" class="screen" hidden aria-labelledby="h-site">
-    <div id="map" class="map" role="region" aria-label="Map of the river upstream of this bathing water"></div>
-    <div class="sheet">
+  <div id="map" class="map" role="region" aria-label="Map of England's bathing waters and rivers"></div>
+  <div class="sheet" id="sheet">
+    <section id="home" aria-labelledby="h-home">
+      <header class="mast">
+        <h1 id="h-home" class="word">Upstream</h1>
+        <p class="lede">What drains into your swim spot: every storm overflow upstream of it, traced along the river.</p>
+      </header>
+      <p class="nowline" id="nowline" aria-live="polite"></p>
+      <label class="search">
+        <span class="sr">Find a swim spot, river, town or postcode</span>
+        <input id="q" type="search" placeholder="Swim spot, river, town or postcode" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      </label>
+      <p class="hint" id="hint">Or tap any river on the map.</p>
+      <div id="results" class="list" aria-live="polite"></div>
+      <div id="ask-home"></div>
+      <p class="proof" id="proof"></p>
+      <p class="proof-link"><a href="#/how">How this was measured</a></p>
+      <div id="list" class="list"></div>
+    </section>
+    <section id="site" hidden aria-labelledby="h-site">
       <a class="back" href="#/">All swim spots</a>
       <h2 id="h-site" class="name"></h2>
       <p class="meta" id="meta"></p>
       <div id="facts" class="facts" aria-live="polite"></div>
-    </div>
-  </section>
-
-  <section id="how" class="screen" hidden aria-labelledby="h-how">
+      <div id="ask-site"></div>
+      <div id="foot"></div>
+    </section>
+  </div>
+  <section id="how" hidden aria-labelledby="h-how">
     <div class="read">
       <a class="back" href="#/">All swim spots</a>
       <h2 id="h-how" class="name">How this was measured</h2>

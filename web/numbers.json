@@ -1,50 +1,50 @@
 {
- "measured_at": "2026-12-01T21:43:15+00:00",
- "commit": "b6b1eba",
+ "measured_at": "2026-12-03T00:24:13+00:00",
+ "commit": null,
  "scope": "England inland bathing waters (rivers and lakes) that sit on the OS Open Rivers network",
  "sites": 36,
  "upstream_cap_m": 25000,
  "headline": {
   "circle_radius_m": 5000,
   "circle_overflows": 406,
-  "circle_not_connected": 254,
-  "circle_not_connected_pct": 63,
+  "circle_not_connected": 252,
+  "circle_not_connected_pct": 62,
   "circle_unmapped": 85,
-  "graph_upstream": 229,
-  "graph_upstream_hours_2025": 62123,
+  "graph_upstream": 231,
+  "graph_upstream_hours_2025": 67663,
   "missed_by_circle": 162,
-  "missed_hours_2025": 52693
+  "missed_hours_2025": 56468
  },
  "baselines": {
   "2000": {
    "circle": 158,
-   "upstream": 42,
-   "not_connected": 106,
+   "upstream": 43,
+   "not_connected": 105,
    "unmapped": 10,
-   "missed": 187,
-   "missed_hours": 57290
+   "missed": 188,
+   "missed_hours": 61065
   },
   "5000": {
    "circle": 406,
-   "upstream": 67,
-   "not_connected": 254,
+   "upstream": 69,
+   "not_connected": 252,
    "unmapped": 85,
    "missed": 162,
-   "missed_hours": 52693
+   "missed_hours": 56468
   },
   "10000": {
    "circle": 1252,
-   "upstream": 160,
-   "not_connected": 823,
+   "upstream": 164,
+   "not_connected": 819,
    "unmapped": 269,
-   "missed": 75,
-   "missed_hours": 27817
+   "missed": 73,
+   "missed_hours": 30793
   }
  },
  "company_listed_check": {
   "listed": 61,
-  "upstream": 51,
-  "downstream_or_other_river": 5,
+  "upstream": 52,
+  "downstream_or_other_river": 4,
   "not_on_mapped_rivers_or_far": 5
  },
  "per_site": [
@@ -88,10 +88,10 @@
    "id": "ukd1230-45775",
    "name": "Coniston Water, Monk Coniston",
    "kind": "lake",
-   "upstream": 0,
-   "upstream_hours": 0,
+   "upstream": 1,
+   "upstream_hours": 1765,
    "circle": 2,
-   "circle_not_connected": 2,
+   "circle_not_connected": 1,
    "circle_unmapped": 0,
    "missed_by_circle": 0,
    "missed_hours": 0
@@ -148,13 +148,13 @@
    "id": "uki2203-11942",
    "name": "Ham and Kingston, River Thames",
    "kind": "river",
-   "upstream": 8,
-   "upstream_hours": 664,
+   "upstream": 9,
+   "upstream_hours": 1090,
    "circle": 10,
    "circle_not_connected": 6,
    "circle_unmapped": 0,
-   "missed_by_circle": 4,
-   "missed_hours": 521
+   "missed_by_circle": 5,
+   "missed_hours": 947
   },
   {
    "id": "uki1101-11910",
@@ -220,24 +220,24 @@
    "id": "ukj3308-19001",
    "name": "River Avon at Fordingbridge",
    "kind": "river",
-   "upstream": 8,
-   "upstream_hours": 1195,
+   "upstream": 4,
+   "upstream_hours": 1175,
    "circle": 2,
    "circle_not_connected": 1,
    "circle_unmapped": 0,
-   "missed_by_circle": 7,
-   "missed_hours": 1169
+   "missed_by_circle": 3,
+   "missed_hours": 1149
   },
   {
    "id": "ukk1500-19002",
    "name": "River Avon at Queen Elizabeth Gardens",
    "kind": "river",
-   "upstream": 9,
+   "upstream": 8,
    "upstream_hours": 5958,
    "circle": 9,
    "circle_not_connected": 9,
    "circle_unmapped": 0,
-   "missed_by_circle": 9,
+   "missed_by_circle": 8,
    "missed_hours": 5958
   },
   {
@@ -472,13 +472,13 @@
    "id": "ukj1402-11946",
    "name": "Wolvercote Mill Stream",
    "kind": "river",
-   "upstream": 0,
-   "upstream_hours": 0,
+   "upstream": 5,
+   "upstream_hours": 3369,
    "circle": 3,
-   "circle_not_connected": 2,
+   "circle_not_connected": 1,
    "circle_unmapped": 1,
-   "missed_by_circle": 0,
-   "missed_hours": 0
+   "missed_by_circle": 4,
+   "missed_hours": 3369
   }
  ],
  "sources": {
