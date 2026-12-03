@@ -2,7 +2,7 @@
 
 What drains into your swim spot? Upstream traces the storm overflows upstream of an English river, lake or bathing water along the river network, in an embedded Relate graph that also keeps the live spill status and an AI agent's answers.
 
-**Live:** https://hk-relate.fly.dev · **Video:** https://youtu.be/fnTYo2Q9ObI
+**Live:** https://hk-relate.fly.dev · **Video:** https://youtu.be/u-TBGa-qZaQ
 
 ![Ilkley on the River Wharfe: the river upstream in blue and the 12 storm overflows that drain into the swim spot within 25 km](docs/screenshot-ilkley.png)
 
