@@ -30,7 +30,7 @@ function titleCase(s) {
     .replace(/\b(Cso|Stw|Wwtw|Sps|Ps|Tps|Sso|So|Cs|Wtw|Pst|Ssd|Uk)\b/g, w => w.toUpperCase());
 }
 const into = r => r && !JUNK.test(r) ? ' · into ' + esc(titleCase(r)) : '';
-const oname = s => { const t = String(s || '').replace(/\s*\/\s*/g, ' '); return titleCase((t.replace(/\S*_\S*/g, ' ').replace(/\s+/g, ' ').trim() || t.replace(/_/g, ' ').replace(/\s+/g, ' ').trim())); };   // drop raw asset codes like Spst_pscsoeo_x
+const oname = s => { const t = String(s || '').replace(/\s*\/\s*/g, ' '); const w = (t.replace(/\S*_\S*/g, ' ').trim() || t.replace(/_/g, ' ')).split(/\s+/); return titleCase(w.filter((x, i) => w.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i).join(' ')); };   // drop raw asset codes like Spst_pscsoeo_x
 function clock(sec) { return new Date(sec * 1000).toLocaleString('en-GB', {hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short'}); }
 function ago(sec) {
   const m = (Date.now() / 1000 - sec) / 60;
@@ -452,7 +452,7 @@ function focusRow(uid, fromMap) {
   if (!map) return;
   if (popup) popup.remove();
   popup = new maplibregl.Popup({closeButton: true, offset: 10, maxWidth: '280px'}).setLngLat([o.lon, o.lat]).setHTML(
-    '<b>' + esc(o._n || oname(o.site)) + '</b>' + esc(o.company || '') + (o.receiving && !JUNK.test(o.receiving) ? '<br>Into ' + esc(titleCase(o.receiving)) : '') +
+    '<b>' + esc(o._n || oname(o.site)) + '</b>' + esc(o.company || '') + (o.receiving && !JUNK.test(o.receiving) ? '<br>Into ' + esc(titleCase(o.receiving.replace(/\s*\([A-Z]\)\s*$/, ''))) : '') +
     '<br>2025: ' + (o.hours == null ? 'no data' : fmt(o.hours) + ' hours' + (o.spills != null ? ', ' + fmt(o.spills) + ' spills' : '')) +
     '<br>Now: ' + liveText(o) + (o.status === 1 ? ' ' + since(o.status_since) : '') +
     (o.river_m != null ? '<br>' + km(o.river_m) + ' upstream by river' : o.far_m != null ? '<br>' + km(o.far_m) + ' upstream by river' : '')).addTo(map);

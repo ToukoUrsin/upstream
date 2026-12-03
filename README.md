@@ -4,6 +4,8 @@ What drains into your swim spot? Upstream traces the storm overflows upstream of
 
 **Live:** https://hk-relate.fly.dev · **Video:** https://youtu.be/GH0q9hngK9M
 
+![Ilkley on the River Wharfe: the river upstream in blue and the 12 storm overflows that drain into the swim spot within 25 km](docs/screenshot-ilkley.png)
+
 **The number** (from [`numbers.json`](numbers.json), measured by [`scripts/measure.py`](scripts/measure.py) on the committed store): the simple way to ask what's near a swim spot is a circle. Around the 36 of England's 38 river and lake bathing waters that sit on the river map, 5 km circles flag 371 different storm overflows, and **232 of them (63%) sit downstream or on another river** on the river map, where their sewage can't reach any of the swim spots they are near; 68 more are on streams the river map doesn't hold. Following the river instead finds 217 overflows that drain into these swim spots within 25 km of river (54,703 spill hours in 2025). As a check, the water companies' own 2025 returns link 61 overflows to these sites; the graph places 52 of them upstream (48 within 25 km).
 
 ## Use case
