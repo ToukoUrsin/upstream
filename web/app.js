@@ -356,9 +356,28 @@ async function openPlace(kind, arg) {
   }
   current = d;
   renderFacts(d);
+  if (d.feed && Date.now() / 1000 - d.feed.at > 1200) recheck(my, url, 3);
   try { await mp; } catch (e) { $('#map').innerHTML = '<p class="note">The map could not load. The list below is complete.</p>'; return; }
   if (my !== req) return;
   drawMap(d, true);
+}
+// A machine waking from sleep answers from its last feed check, then reads the feeds again (about 20 s): when newer
+// statuses are in, update them in place, keeping the reader's scroll position.
+function recheck(my, url, tries) {
+  setTimeout(async () => {
+    if (my !== req || !current) return;
+    let d;
+    try { const r = await fetch(url); d = await r.json(); if (!r.ok) return; } catch (e) { return; }
+    if (my !== req) return;
+    if (!d.feed || (current.feed && d.feed.at <= current.feed.at)) { if (tries > 1) recheck(my, url, tries - 1); return; }
+    const by = Object.fromEntries(d.overflows.map(o => [o.uid, o]));
+    for (const o of current.overflows) { const n = by[o.uid]; if (n) { o.status = n.status; o.status_since = n.status_since; o.last_end = n.last_end; } }
+    current.feed = d.feed;
+    const sy = $('#sheet').scrollTop, wy = window.scrollY;
+    renderFacts(current);
+    $('#sheet').scrollTop = sy; window.scrollTo(0, wy);
+    if (map && map.getSource('ovf')) drawMap(current, false);
+  }, 15000);
 }
 function drawMap(d, fit) {
   const s = d.site;
