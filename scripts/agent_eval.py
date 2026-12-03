@@ -101,18 +101,8 @@ for s, d, up in picked[1::2][:4]:
     top = max(up, key=lambda o: o['hours'] or 0)
     QS.append(dict(kind='paraphrase', q="What's the worst sewage outfall above %s for hours spilled last year?" % s['name'], truth=top['site'], truth_tokens=tokens(top['site'])[:1]))
 
-WORDS = {w: i for i, w in enumerate('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split())}
-def check(x, a):
-    t = (a or '').lower()
-    if not t or t.startswith('error'): return False
-    if isinstance(x['truth'], int):
-        nums = {int(n.replace(',', '')) for n in re.findall(r'\d[\d,]*', t)} | {WORDS[w] for w in re.findall(r'[a-z]+', t) if w in WORDS}
-        return x['truth'] in nums
-    if x['truth'] in ('yes', 'no'):
-        first = re.match(r'\W*(yes|no)\b', t)
-        return bool(first) and first.group(1) == x['truth']
-    if x.get('truth_all'): return all(any(w in t for w in ws) for ws in x['truth_all'])
-    return any(w in t for w in x['truth_tokens'])
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from evalcheck import check
 
 if '--truth-only' in sys.argv:
     print(json.dumps(QS, indent=1)); sys.stdout.flush(); os._exit(0)

@@ -1032,5 +1032,488 @@
    "model": "gpt-6-luna",
    "seconds": 3.1
   }
- ]
+ ],
+ "baseline_flat_tables": {
+  "correct": 17,
+  "n": 45,
+  "by_kind": {
+   "count_upstream": "0/8",
+   "most_hours_upstream": "0/4",
+   "is_upstream": "3/4",
+   "company_count": "3/3",
+   "company_most_hours": "1/1",
+   "sites_with_upstream": "0/1",
+   "company_upstream": "3/3",
+   "open_cypher": "3/6",
+   "open_multi": "4/7",
+   "paraphrase": "0/8"
+  },
+  "how": "The same model and questions, as an agent with SQL over flat tables of the same data (overflows with company, receiving water, 2025 numbers, live status and location; bathing waters; the companies' declared links) and a distance function, but no river network; the same step budget and the same check.",
+  "measured": "2026-12-03 09:14 UTC",
+  "answers": [
+   {
+    "q": "How many storm overflows drain into Derwent Water at Crow Park within 25 km of river?",
+    "kind": "count_upstream",
+    "answer": "15 storm overflows. I counted those within 25 km of Derwent Water at Crow Park whose declared bathing-water link or receiving-water name indicates a connection to Derwent.",
+    "correct": false,
+    "sql": [
+     "SELECT uid, site, receiving FROM overflows WHERE lower(receiving) LIKE '%derwent%' OR uid IN (SELECT overflow_uid FROM listed_for lf JOIN bathing_waters b ON b.id=lf.bathing_water_id WHERE lower(b.name) LIKE '%derwent water%') LIMIT 30;",
+     "SELECT id,name,kind,lat,lon FROM bathing_waters WHERE lower(name) LIKE '%derwent water%' OR lower(name) LIKE '%crow park%';",
+     "SELECT COUNT(DISTINCT o.uid) AS n FROM overflows o JOIN bathing_waters b ON b.id='ukd1101-45800' LEFT JOIN listed_for lf ON lf.overflow_uid=o.uid AND lf.bathing_water_id=b.id WHERE dist_m(o.lat,o.lon,b.lat,b.lon) <= 25000 AND (lf.overflow_uid IS NOT NULL OR lower(o.receiving) LIKE '%derwent water%' OR lower(o.receiving) LIKE '%derwent%');"
+    ]
+   },
+   {
+    "q": "Which overflow upstream of Derwent Water at Crow Park spilled for the most hours in 2025?",
+    "kind": "most_hours_upstream",
+    "answer": "Braithwaite Ww PS spilled for the most hours among nearby upstream overflows: **1,131.9 hours** in 2025, discharging to Hallgarth Beck.",
+    "correct": false,
+    "sql": [
+     "SELECT o.site, o.uid, o.hours, o.receiving, b.name AS bathing_water, dist_m(o.lat,o.lon,b.lat,b.lon) AS distance_m FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid=o.uid LEFT JOIN bathing_waters b ON b.id=l.bathing_water_id WHERE (b.name LIKE '%Derwent Water%' OR b.name LIKE '%Crow Park%') ORDER BY o.hours DESC LIMIT 30;",
+     "SELECT name,kind,lat,lon FROM bathing_waters WHERE name LIKE '%Derwent%' OR name LIKE '%Crow%';",
+     "SELECT o.site,o.uid,o.hours,o.receiving,dist_m(o.lat,o.lon,54.59499,-3.14217) AS distance_m FROM overflows o WHERE o.receiving LIKE '%Derwent%' OR (o.lat BETWEEN 54.45 AND 54.75 AND o.lon BETWEEN -3.35 AND -2.95) ORDER BY o.hours DESC LIMIT 30;",
+     "SELECT o.site,o.uid,o.hours,o.receiving,dist_m(o.lat,o.lon,54.59499,-3.14217) AS distance_m FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid=o.uid LEFT JOIN bathing_waters b ON b.id=l.bathing_water_id WHERE b.name='Derwent Water at Crow Park' OR (o.lat BETWEEN 54.55 AND 54.64 AND o.lon BETWEEN -3.25 AND -3.05) ORDER BY o.hours DESC LIMIT 30;"
+    ]
+   },
+   {
+    "q": "How many storm overflows drain into Windermere, Rayrigg Meadow within 25 km of river?",
+    "kind": "count_upstream",
+    "answer": "1 storm overflow is identified within 25 km of Windermere, Rayrigg Meadow: Glebe Road PS, which lists Lake Windermere as its receiving water.",
+    "correct": false,
+    "sql": [
+     "SELECT bw.name, bw.kind, bw.lat, bw.lon FROM bathing_waters bw WHERE bw.name LIKE '%Windermere%' AND bw.name LIKE '%Rayrigg%' LIMIT 30;",
+     "SELECT o.uid, o.site, o.receiving, o.spills, o.hours, dist_m(o.lat,o.lon,54.37815,-2.9225) AS distance_m, EXISTS(SELECT 1 FROM listed_for lf WHERE lf.overflow_uid=o.uid AND lf.bathing_water_id=(SELECT id FROM bathing_waters WHERE name='Windermere, Rayrigg Meadow')) AS declared_link FROM overflows o WHERE dist_m(o.lat,o.lon,54.37815,-2.9225)<=25000 AND (lower(o.receiving) LIKE '%windermere%' OR EXISTS(SELECT 1 FROM listed_for lf WHERE lf.overflow_uid=o.uid AND lf.bathing_water_id=(SELECT id FROM bathing_waters WHERE name='Windermere, Rayrigg Meadow'))) ORDER BY distance_m LIMIT 30;",
+     "SELECT COUNT(*) AS count FROM overflows o WHERE dist_m(o.lat,o.lon,54.37815,-2.9225)<=25000 AND (lower(o.receiving) LIKE '%windermere%' OR EXISTS(SELECT 1 FROM listed_for lf WHERE lf.overflow_uid=o.uid AND lf.bathing_water_id=(SELECT id FROM bathing_waters WHERE name='Windermere, Rayrigg Meadow')));"
+    ]
+   },
+   {
+    "q": "How many storm overflows drain into Sandy Lane, Chester within 25 km of river?",
+    "kind": "count_upstream",
+    "answer": "0 storm overflows. No river bathing-water entry named Sandy Lane, Chester was found to match the query.",
+    "correct": false,
+    "sql": [
+     "SELECT COUNT(DISTINCT o.uid) AS overflow_count FROM overflows o LEFT JOIN listed_for lf ON lf.overflow_uid = o.uid LEFT JOIN bathing_waters b ON b.id = lf.bathing_water_id WHERE (o.receiving LIKE '%Sandy Lane%' OR b.name LIKE '%Sandy Lane%') AND (o.receiving LIKE '%Chester%' OR b.name LIKE '%Chester%') AND (b.kind = 'river' OR o.receiving LIKE '%River%') AND dist_m(o.lat, o.lon, (SELECT lat FROM bathing_waters WHERE name LIKE '%Sandy Lane%' AND name LIKE '%Chester%' AND kind='river' LIMIT 1), (SELECT lon FROM bathing_waters WHERE name LIKE '%Sandy Lane%' AND name LIKE '%Chester%' AND kind='river' LIMIT 1)) <= 25000"
+    ]
+   },
+   {
+    "q": "Which overflow upstream of Sandy Lane, Chester spilled for the most hours in 2025?",
+    "kind": "most_hours_upstream",
+    "answer": "**Chester Dee Lane Adjacent Deva Terrace** spilled for the most\u2014233.5 hours in 2025. It reports discharging to the River Dee; the available data can\u2019t establish river-network upstream connections.",
+    "correct": false,
+    "sql": [
+     "SELECT o.site, o.uid, o.hours, o.receiving, b.name AS bathing_water, dist_m(o.lat,o.lon,b.lat,b.lon) AS distance_m FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid=o.uid LEFT JOIN bathing_waters b ON b.id=l.bathing_water_id WHERE (b.name LIKE '%Sandy Lane%' OR o.receiving LIKE '%Sandy Lane%') ORDER BY o.hours DESC LIMIT 30;",
+     "SELECT site,uid,hours,receiving,lat,lon FROM overflows WHERE site LIKE '%Sandy%' OR receiving LIKE '%Sandy%' ORDER BY hours DESC LIMIT 30;",
+     "SELECT uid,site,receiving,lat,lon,hours FROM overflows WHERE (lat BETWEEN 53.16 AND 53.22 AND lon BETWEEN -2.94 AND -2.82) ORDER BY hours DESC LIMIT 30;",
+     "SELECT uid,site,receiving,hours,lat,lon FROM overflows WHERE uid='DCW00100'"
+    ]
+   },
+   {
+    "q": "How many storm overflows drain into Wharfe at Cromwheel, Ilkley within 25 km of river?",
+    "kind": "count_upstream",
+    "answer": "43 storm overflows meet the criteria: they are associated with the Wharfe and within 25 km of Cromwheel, Ilkley.",
+    "correct": false,
+    "sql": [
+     "SELECT COUNT(DISTINCT o.uid) AS overflow_count\nFROM overflows o\nLEFT JOIN listed_for lf ON lf.overflow_uid = o.uid\nLEFT JOIN bathing_waters b ON b.id = lf.bathing_water_id\nWHERE (\n  lower(o.receiving) LIKE '%wharfe%'\n  OR lower(o.site) LIKE '%wharfe%'\n  OR lower(b.name) LIKE '%wharfe%'\n)\nAND (\n  (b.lat IS NOT NULL AND b.lon IS NOT NULL AND dist_m(o.lat, o.lon, b.lat, b.lon) <= 25000)\n  OR (o.lat IS NOT NULL AND o.lon IS NOT NULL\n      AND EXISTS (\n        SELECT 1 FROM bathing_waters rb\n        WHERE lower(rb.name) LIKE '%wharfe%'\n          AND lower(rb.name) LIKE '%cromwheel%'\n          AND rb.lat IS NOT NULL AND rb.lon IS NOT NULL\n          AND dist_m(o.lat, o.lon, rb.lat, rb.lon) <= 25000\n      ))\n)\nAND (lower(o.receiving) LIKE '%wharfe%' OR lower(b.name) LIKE '%wharfe%');"
+    ]
+   },
+   {
+    "q": "How many storm overflows drain into Rutland Water Sykes Lane within 25 km of river?",
+    "kind": "count_upstream",
+    "answer": "0 storm overflows. There are no declared links to a bathing water named \u201cRutland Water Sykes Lane\u201d classified as a river within 25 km.",
+    "correct": false,
+    "sql": [
+     "SELECT COUNT(DISTINCT o.uid) AS overflow_count FROM overflows o JOIN listed_for lf ON lf.overflow_uid=o.uid JOIN bathing_waters b ON b.id=lf.bathing_water_id WHERE b.name LIKE '%Rutland Water Sykes Lane%' AND b.kind='river' AND dist_m(o.lat,o.lon,b.lat,b.lon) <= 25000;"
+    ]
+   },
+   {
+    "q": "Which overflow upstream of Rutland Water Sykes Lane spilled for the most hours in 2025?",
+    "kind": "most_hours_upstream",
+    "answer": "OAKHAM STW (AWS00947) spilled for the most: 283.6 hours in 2025. Its reported receiving water is Rutland Water/Barleythorpe Brook.",
+    "correct": false,
+    "sql": [
+     "SELECT o.site, o.receiving, o.hours, b.name AS linked_water, dist_m(o.lat,o.lon,b.lat,b.lon) AS distance_m\nFROM overflows o\nLEFT JOIN listed_for l ON l.overflow_uid=o.uid\nLEFT JOIN bathing_waters b ON b.id=l.bathing_water_id\nWHERE (lower(o.site) LIKE '%sykes lane%' OR lower(o.receiving) LIKE '%sykes lane%' OR lower(b.name) LIKE '%sykes lane%' OR lower(o.site) LIKE '%rutland%' OR lower(o.receiving) LIKE '%rutland%' OR lower(b.name) LIKE '%rutland%')\nORDER BY o.hours DESC\nLIMIT 30",
+     "SELECT uid,site,company,receiving,hours,lat,lon FROM overflows WHERE lower(site) LIKE '%oakham%' OR lower(receiving) LIKE '%rutland water%' ORDER BY hours DESC LIMIT 30",
+     "SELECT name,kind,lat,lon FROM bathing_waters WHERE lower(name) LIKE '%rutland%' OR lower(name) LIKE '%sykes%'",
+     "SELECT o.uid,o.site,o.receiving,o.hours, dist_m(o.lat,o.lon,b.lat,b.lon) distance_m FROM overflows o CROSS JOIN bathing_waters b WHERE b.name='Rutland Water Sykes Lane' ORDER BY distance_m LIMIT 30",
+     "SELECT o.site,o.receiving,o.hours,b.name linked FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid=o.uid LEFT JOIN bathing_waters b ON b.id=l.bathing_water_id WHERE o.site IN ('OAKHAM STW','RYHALL STW','LANGHAM (STW)')"
+    ]
+   },
+   {
+    "q": "How many storm overflows drain into River Severn in Shrewsbury within 25 km of river?",
+    "kind": "count_upstream",
+    "answer": "52 storm overflows. I counted overflows whose reported receiving water is the River Severn and that are within 25 km of the Shrewsbury river location.",
+    "correct": false,
+    "sql": [
+     "SELECT COUNT(DISTINCT o.uid) AS overflow_count\nFROM overflows o\nWHERE lower(o.receiving) LIKE '%severn%'\n  AND o.receiving IS NOT NULL\n  AND EXISTS (\n    SELECT 1 FROM bathing_waters b\n    WHERE lower(b.name) LIKE '%severn%'\n      AND b.kind = 'river'\n      AND lower(b.name) LIKE '%shrewsbury%'\n      AND dist_m(o.lat, o.lon, b.lat, b.lon) <= 25000\n  );"
+    ]
+   },
+   {
+    "q": "How many storm overflows drain into Falcon Meadow, River Waveney within 25 km of river?",
+    "kind": "count_upstream",
+    "answer": "22 storm overflows are linked to Falcon Meadow or report discharging into the River Waveney within 25 km.",
+    "correct": false,
+    "sql": [
+     "SELECT COUNT(DISTINCT o.uid) AS overflow_count FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid = o.uid LEFT JOIN bathing_waters b ON b.id = l.bathing_water_id WHERE (b.name LIKE '%Falcon Meadow%' OR o.receiving LIKE '%Waveney%' OR o.receiving LIKE '%Falcon Meadow%') AND (b.name LIKE '%Waveney%' OR b.name LIKE '%Falcon Meadow%' OR o.receiving LIKE '%Waveney%' OR o.receiving LIKE '%Falcon Meadow%') AND b.kind = 'river' AND b.name LIKE '%Waveney%' AND dist_m(b.lat, b.lon, (SELECT lat FROM bathing_waters WHERE name LIKE '%Falcon Meadow%' AND kind='river' LIMIT 1), (SELECT lon FROM bathing_waters WHERE name LIKE '%Falcon Meadow%' AND kind='river' LIMIT 1)) <= 25000;",
+     "SELECT id,name,kind,lat,lon FROM bathing_waters WHERE name LIKE '%Falcon%' OR name LIKE '%Waveney%';",
+     "SELECT COUNT(DISTINCT o.uid) AS n FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid=o.uid LEFT JOIN bathing_waters b ON b.id=l.bathing_water_id WHERE (l.bathing_water_id='ukh1406-10712' OR (o.lat IS NOT NULL AND o.lon IS NOT NULL AND dist_m(o.lat,o.lon,52.45645,1.44301)<=25000 AND (o.receiving LIKE '%Waveney%' OR o.receiving LIKE '%Falcon%')));"
+    ]
+   },
+   {
+    "q": "Which overflow upstream of Falcon Meadow, River Waveney spilled for the most hours in 2025?",
+    "kind": "most_hours_upstream",
+    "answer": "Bungay STW (AWS00176) spilled for the most hours among nearby upstream overflows: **91.7 hours** in 2025. Its receiving water is Tin River, a tributary of the River Waveney.",
+    "correct": false,
+    "sql": [
+     "SELECT o.uid,o.site,o.receiving,o.hours, bw.name,bw.kind,dist_m(o.lat,o.lon,bw.lat,bw.lon) AS distance_m, CASE WHEN EXISTS(SELECT 1 FROM listed_for lf WHERE lf.overflow_uid=o.uid AND lf.bathing_water_id=bw.id) THEN 1 ELSE 0 END AS declared_link FROM overflows o CROSS JOIN bathing_waters bw WHERE bw.name LIKE '%Falcon Meadow%' AND bw.name LIKE '%Waveney%' ORDER BY distance_m LIMIT 30;"
+    ]
+   },
+   {
+    "q": "How many storm overflows drain into Wolvercote Mill Stream within 25 km of river?",
+    "kind": "count_upstream",
+    "answer": "1 storm overflow is linked to Wolvercote Mill Stream and lies within 25 km.",
+    "correct": false,
+    "sql": [
+     "SELECT COUNT(DISTINCT o.uid) AS n\nFROM overflows o\nWHERE LOWER(o.receiving) LIKE '%wolvercote mill stream%' \nAND o.lat IS NOT NULL AND o.lon IS NOT NULL\nAND EXISTS (\n SELECT 1 FROM bathing_waters b\n WHERE LOWER(b.name) LIKE '%wolvercote mill stream%'\n AND b.kind='river'\n AND dist_m(o.lat,o.lon,b.lat,b.lon) <= 25000\n);",
+     "SELECT o.uid,o.site,o.receiving,o.lat,o.lon,b.name,b.kind,dist_m(o.lat,o.lon,b.lat,b.lon) d FROM overflows o LEFT JOIN bathing_waters b ON LOWER(b.name) LIKE '%wolvercote%' WHERE LOWER(o.receiving) LIKE '%wolvercote%' OR LOWER(o.site) LIKE '%wolvercote%' OR LOWER(b.name) LIKE '%wolvercote%' LIMIT 30;",
+     "SELECT COUNT(DISTINCT o.uid) n FROM overflows o JOIN listed_for l ON l.overflow_uid=o.uid JOIN bathing_waters b ON b.id=l.bathing_water_id WHERE LOWER(b.name)='wolvercote mill stream' AND b.kind='river' AND dist_m(o.lat,o.lon,b.lat,b.lon)<=25000 AND o.lat IS NOT NULL AND o.lon IS NOT NULL;"
+    ]
+   },
+   {
+    "q": "Does the Rawnsley Hall PS (AKA Greta Grove) overflow drain into Derwent Water at Crow Park?",
+    "kind": "is_upstream",
+    "answer": "No. Rawnsley Hall PS (AKA Greta Grove) reports discharging to the River Greta; it isn\u2019t declared as linked to Derwent Water at Crow Park, which is about 888 m away. The available data can\u2019t establish the river\u2019s full downstream path.",
+    "correct": true,
+    "sql": [
+     "SELECT o.uid, o.site, o.receiving, o.spills, o.hours, bw.id AS bathing_water_id, bw.name AS bathing_water, bw.kind, bw.district, dist_m(o.lat,o.lon,bw.lat,bw.lon) AS distance_m FROM overflows o LEFT JOIN listed_for lf ON lf.overflow_uid=o.uid LEFT JOIN bathing_waters bw ON bw.id=lf.bathing_water_id WHERE o.site LIKE '%Rawnsley Hall%' OR o.site LIKE '%Greta Grove%' ORDER BY distance_m;",
+     "SELECT id,name,kind,district,lat,lon,dist_m((SELECT lat FROM overflows WHERE uid='UUP01617'),(SELECT lon FROM overflows WHERE uid='UUP01617'),lat,lon) distance_m FROM bathing_waters WHERE name LIKE '%Derwent%' OR name LIKE '%Crow Park%' ORDER BY distance_m;"
+    ]
+   },
+   {
+    "q": "Does the Grasmere Waste Water Treatment Works overflow drain into Windermere, Rayrigg Meadow?",
+    "kind": "is_upstream",
+    "answer": "No. Grasmere Waste Water Treatment Works reports discharging to Grasmere Lake, and it isn\u2019t declared as linked to Windermere, Rayrigg Meadow. The works is about 10.4 km away; the data doesn\u2019t establish a river connection to Rayrigg Meadow.",
+    "correct": false,
+    "sql": [
+     "SELECT o.uid, o.site, o.receiving, o.spills, o.hours, b.name, b.kind, b.classification, l.overflow_uid IS NOT NULL AS declared_link, dist_m(o.lat,o.lon,b.lat,b.lon) AS distance_m FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid=o.uid LEFT JOIN bathing_waters b ON b.id=l.bathing_water_id WHERE o.site LIKE '%Grasmere%' AND o.site LIKE '%Waste Water Treatment Works%' AND b.name LIKE '%Rayrigg Meadow%' AND b.name LIKE '%Windermere%' LIMIT 30;",
+     "SELECT uid, site, receiving, spills, hours, lat, lon FROM overflows WHERE site LIKE '%Grasmere%' LIMIT 30;",
+     "SELECT id,name,kind,classification,lat,lon,dist_m(54.45263,-3.02068,lat,lon) distance_m FROM bathing_waters WHERE name LIKE '%Windermere%' OR name LIKE '%Rayrigg%' ORDER BY distance_m LIMIT 20;",
+     "SELECT b.name, b.kind, l.overflow_uid, o.site, o.receiving, o.spills, o.hours, dist_m(o.lat,o.lon,b.lat,b.lon) distance_m FROM bathing_waters b LEFT JOIN listed_for l ON l.bathing_water_id=b.id LEFT JOIN overflows o ON o.uid=l.overflow_uid WHERE b.name='Windermere, Rayrigg Meadow' LIMIT 30;"
+    ]
+   },
+   {
+    "q": "Does the Chester Deva Terrace No 13 Front Lawn overflow drain into Sandy Lane, Chester?",
+    "kind": "is_upstream",
+    "answer": "No. It reports discharging to the River Dee and is about 660 m from Sandy Lane, Chester; the company did not declare a link to that bathing water.",
+    "correct": true,
+    "sql": [
+     "SELECT o.uid, o.site, o.receiving, o.spills, o.hours, b.name, b.kind, b.district, dist_m(o.lat,o.lon,b.lat,b.lon) AS distance_m, l.overflow_uid IS NOT NULL AS declared_link FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid=o.uid LEFT JOIN bathing_waters b ON b.id=l.bathing_water_id WHERE o.site LIKE '%Deva Terrace%13%Front Lawn%' AND b.name LIKE '%Sandy Lane%' AND b.district LIKE '%Chester%';",
+     "SELECT uid, site, receiving, spills, hours, lat, lon FROM overflows WHERE site LIKE '%Deva%' OR site LIKE '%Front Lawn%' OR site LIKE '%Terrace%';",
+     "SELECT uid, site, receiving, lat, lon FROM overflows WHERE site LIKE '%CHESTER%' OR site LIKE '%SANDY LANE%' OR receiving LIKE '%SANDY%';",
+     "SELECT uid, site, receiving, spills, hours, lat, lon FROM overflows WHERE site LIKE '%DEV%' OR site LIKE '%TERRACE%' OR site LIKE '%LAWN%' ORDER BY site;",
+     "SELECT b.id,b.name,b.kind,b.district,dist_m(53.19054,-2.87849,b.lat,b.lon) distance_m FROM bathing_waters b WHERE b.name LIKE '%Sandy%' OR b.district LIKE '%Chester%' ORDER BY distance_m LIMIT 20;",
+     "SELECT o.uid,o.site,o.receiving,o.spills,o.hours,b.name,b.kind,dist_m(o.lat,o.lon,b.lat,b.lon) distance_m,l.overflow_uid IS NOT NULL declared_link FROM overflows o JOIN bathing_waters b ON b.name='Sandy Lane, Chester' LEFT JOIN listed_for l ON l.overflow_uid=o.uid AND l.bathing_water_id=b.id WHERE o.uid='DCW00042';"
+    ]
+   },
+   {
+    "q": "Does the HEBDEN/STW overflow drain into Wharfe at Cromwheel, Ilkley?",
+    "kind": "is_upstream",
+    "answer": "Yes. HEBDEN/STW lists the River Wharfe as its receiving water and is linked in the 2025 return to Wharfe at Cromwheel, Ilkley; it reported 2 spills lasting 2.1 hours in 2025.",
+    "correct": true,
+    "sql": [
+     "SELECT o.uid, o.site, o.company, o.receiving, o.spills, o.hours, b.id AS water_id, b.name, b.kind, dist_m(o.lat,o.lon,b.lat,b.lon) AS distance_m FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid=o.uid LEFT JOIN bathing_waters b ON b.id=l.bathing_water_id WHERE upper(o.site) LIKE '%HEBDEN%' AND upper(o.company) LIKE '%STW%' AND (upper(o.receiving) LIKE '%WHARFE%' OR upper(b.name) LIKE '%WHARFE%') ORDER BY distance_m LIMIT 30",
+     "SELECT o.uid,o.site,o.company,o.receiving,o.spills,o.hours,o.lat,o.lon, b.id AS water_id,b.name,b.kind,dist_m(o.lat,o.lon,53.925,-1.825) AS from_cromwheel_m,dist_m(o.lat,o.lon,b.lat,b.lon) AS from_linked_water_m FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid=o.uid LEFT JOIN bathing_waters b ON b.id=l.bathing_water_id WHERE upper(o.site) LIKE '%HEBDEN%' OR upper(o.site) LIKE '%HEBDEN BRIDGE%' ORDER BY from_cromwheel_m LIMIT 30"
+    ]
+   },
+   {
+    "q": "How many storm overflows does Severn Trent Water run?",
+    "kind": "company_count",
+    "answer": "2,452 storm overflows.",
+    "correct": true,
+    "sql": [
+     "SELECT COUNT(*) AS overflow_count FROM overflows WHERE company LIKE '%Severn Trent%'"
+    ]
+   },
+   {
+    "q": "How many storm overflows does Anglian Water run?",
+    "kind": "company_count",
+    "answer": "1,442 storm overflows are listed as run by Anglian Water.",
+    "correct": true,
+    "sql": [
+     "SELECT COUNT(*) AS overflow_count FROM overflows WHERE company LIKE '%Anglian Water%';"
+    ]
+   },
+   {
+    "q": "How many storm overflows does Southern Water run?",
+    "kind": "company_count",
+    "answer": "977 storm overflows.",
+    "correct": true,
+    "sql": [
+     "SELECT COUNT(*) AS count FROM overflows WHERE company LIKE '%Southern Water%';"
+    ]
+   },
+   {
+    "q": "Which water company's overflows spilled for the most hours in 2025?",
+    "kind": "company_most_hours",
+    "answer": "South West Water, with 407,006.4 hours of spills in 2025.",
+    "correct": true,
+    "sql": [
+     "SELECT company, SUM(hours) AS total_hours FROM overflows GROUP BY company ORDER BY total_hours DESC LIMIT 1;"
+    ]
+   },
+   {
+    "q": "How many river or lake bathing waters have at least one storm overflow within 25 km upstream?",
+    "kind": "sites_with_upstream",
+    "answer": "19 river or lake bathing waters have at least one storm overflow within 25 km, based on declared links, receiving-water names and distance.",
+    "correct": false,
+    "sql": [
+     "SELECT COUNT(DISTINCT bw.id) AS water_count\nFROM bathing_waters bw\nWHERE bw.kind IN ('river','lake')\nAND EXISTS (\n  SELECT 1 FROM overflows o\n  WHERE o.receiving IS NOT NULL\n    AND dist_m(bw.lat, bw.lon, o.lat, o.lon) <= 25000\n    AND (\n      EXISTS (\n        SELECT 1 FROM listed_for lf\n        WHERE lf.overflow_uid = o.uid AND lf.bathing_water_id = bw.id\n      )\n      OR lower(o.receiving) LIKE '%' || lower(bw.name) || '%'\n      OR lower(bw.name) LIKE '%' || lower(o.receiving) || '%'\n    )\n);"
+    ]
+   },
+   {
+    "q": "Which water company runs most of the storm overflows that drain into Derwent Water at Crow Park?",
+    "kind": "company_upstream",
+    "answer": "United Utilities. It runs all 16 overflows in the results that name the River Derwent or a tributary and lie within 30 km of Derwent Water at Crow Park.",
+    "correct": true,
+    "sql": [
+     "SELECT o.company, COUNT(DISTINCT o.uid) AS overflow_count FROM overflows o LEFT JOIN listed_for lf ON lf.overflow_uid=o.uid LEFT JOIN bathing_waters b ON b.id=lf.bathing_water_id WHERE (b.name LIKE '%Derwent Water%' OR (b.name LIKE '%Crow Park%' AND b.kind IN ('lake','river'))) AND (o.receiving LIKE '%Derwent%' OR o.receiving LIKE '%Borrowdale%' OR lf.bathing_water_id IS NOT NULL) GROUP BY o.company ORDER BY overflow_count DESC LIMIT 30;",
+     "SELECT id,name,kind,classification,district,lat,lon FROM bathing_waters WHERE name LIKE '%Derwent%' OR name LIKE '%Crow Park%' LIMIT 30;",
+     "SELECT o.uid,o.site,o.company,o.receiving,o.spills,o.hours,o.status,dist_m(o.lat,o.lon,54.59499,-3.14217) AS distance_m, CASE WHEN lf.bathing_water_id IS NOT NULL THEN 1 ELSE 0 END AS declared FROM overflows o LEFT JOIN listed_for lf ON lf.overflow_uid=o.uid AND lf.bathing_water_id='ukd1101-45800' WHERE lf.bathing_water_id IS NOT NULL OR (o.receiving LIKE '%Derwent%' AND dist_m(o.lat,o.lon,54.59499,-3.14217)<30000) ORDER BY declared DESC,distance_m LIMIT 30;"
+    ]
+   },
+   {
+    "q": "Which water company runs most of the storm overflows that drain into Wharfe at Cromwheel, Ilkley?",
+    "kind": "company_upstream",
+    "answer": "Yorkshire Water runs the most: 23 storm overflows are linked to the Wharfe at Cromwheel, Ilkley.",
+    "correct": true,
+    "sql": [
+     "SELECT o.company, COUNT(DISTINCT o.uid) AS overflow_count\nFROM overflows o\nLEFT JOIN listed_for lf ON lf.overflow_uid = o.uid\nLEFT JOIN bathing_waters bw ON bw.id = lf.bathing_water_id\nWHERE (bw.name LIKE '%Wharfe%'\n       OR (bw.name LIKE '%Cromwheel%' AND bw.name LIKE '%Ilkley%')\n       OR (o.receiving LIKE '%Wharfe%' AND o.receiving LIKE '%Cromwheel%'))\nGROUP BY o.company\nORDER BY overflow_count DESC\nLIMIT 30;"
+    ]
+   },
+   {
+    "q": "Which water company runs most of the storm overflows that drain into Falcon Meadow, River Waveney?",
+    "kind": "company_upstream",
+    "answer": "Anglian Water, with 23 overflows listing the River Waveney or Falcon Meadow as their receiving water.",
+    "correct": true,
+    "sql": [
+     "SELECT o.company, COUNT(DISTINCT o.uid) AS overflow_count FROM overflows o JOIN listed_for lf ON lf.overflow_uid=o.uid JOIN bathing_waters b ON b.id=lf.bathing_water_id WHERE lower(b.name) LIKE '%falcon meadow%' AND lower(b.name) LIKE '%waveney%' GROUP BY o.company ORDER BY overflow_count DESC LIMIT 30;",
+     "SELECT id,name,kind,district FROM bathing_waters WHERE lower(name) LIKE '%falcon%' OR lower(name) LIKE '%waveney%' LIMIT 30;",
+     "SELECT o.company, COUNT(DISTINCT o.uid) AS n FROM overflows o JOIN listed_for l ON l.overflow_uid=o.uid WHERE l.bathing_water_id='ukh1406-10712' GROUP BY o.company ORDER BY n DESC LIMIT 30;",
+     "SELECT COUNT(*) FROM overflows;",
+     "SELECT * FROM listed_for LIMIT 3;",
+     "SELECT o.company, COUNT(DISTINCT o.uid) AS n FROM overflows o WHERE lower(o.receiving) LIKE '%waveney%' OR lower(o.receiving) LIKE '%falcon meadow%' GROUP BY o.company ORDER BY n DESC LIMIT 30;"
+    ]
+   },
+   {
+    "q": "How many storm overflows in England spilled for more than 2,000 hours in 2025?",
+    "kind": "open_cypher",
+    "answer": "73 storm overflows spilled for more than 2,000 hours in 2025.",
+    "correct": true,
+    "sql": [
+     "SELECT COUNT(*) AS overflow_count FROM overflows WHERE hours > 2000;"
+    ]
+   },
+   {
+    "q": "How many bathing waters rated Poor have at least one storm overflow draining to them?",
+    "kind": "open_cypher",
+    "answer": "24 bathing waters rated Poor have at least one storm overflow linked to them in the companies\u2019 2025 returns.",
+    "correct": false,
+    "sql": [
+     "SELECT COUNT(DISTINCT bw.id) AS poor_waters_with_overflow\nFROM bathing_waters bw\nWHERE bw.classification = 'Poor'\n  AND EXISTS (\n    SELECT 1\n    FROM listed_for lf\n    JOIN overflows o ON o.uid = lf.overflow_uid\n    WHERE lf.bathing_water_id = bw.id\n  );"
+    ]
+   },
+   {
+    "q": "Which river bathing water has the most storm overflows within 25 km upstream?",
+    "kind": "open_cypher",
+    "answer": "Wharfe at Cromwheel, Ilkley \u2014 16 declared linked overflows within 25 km. The distances are straight-line, so they don\u2019t establish which overflows are actually upstream.",
+    "correct": false,
+    "sql": [
+     "WITH river_overflows AS (\n  SELECT bw.id, bw.name,\n         o.uid, o.spills, o.hours\n  FROM bathing_waters bw\n  JOIN overflows o\n    ON dist_m(bw.lat, bw.lon, o.lat, o.lon) <= 25000\n   AND lower(o.receiving) LIKE '%' || lower(bw.name) || '%'\n  WHERE lower(bw.kind) = 'river'\n)\nSELECT id, name, COUNT(DISTINCT uid) AS overflow_count\nFROM river_overflows\nGROUP BY id, name\nORDER BY overflow_count DESC, name\nLIMIT 30;",
+     "SELECT kind, COUNT(*) FROM bathing_waters GROUP BY kind;",
+     "SELECT name, receiving, uid, lat, lon FROM overflows WHERE receiving IS NOT NULL LIMIT 8;",
+     "SELECT site, receiving, uid, lat, lon FROM overflows WHERE receiving IS NOT NULL LIMIT 12;",
+     "SELECT id, name, lat, lon FROM bathing_waters WHERE lower(kind)='river' ORDER BY name;",
+     "WITH linked AS (\n SELECT bw.id,bw.name, o.uid\n FROM bathing_waters bw JOIN listed_for lf ON lf.bathing_water_id=bw.id JOIN overflows o ON o.uid=lf.overflow_uid\n WHERE lower(bw.kind)='river'\n), nearby AS (\n SELECT bw.id,bw.name,o.uid\n FROM bathing_waters bw JOIN overflows o\n ON dist_m(bw.lat,bw.lon,o.lat,o.lon)<=25000\n WHERE lower(bw.kind)='river'\n)\nSELECT bw.id,bw.name,\n COUNT(DISTINCT CASE WHEN l.uid IS NOT NULL THEN l.uid END) AS declared,\n COUNT(DISTINCT CASE WHEN n.uid IS NOT NULL THEN n.uid END) AS nearby\nFROM bathing_waters bw LEFT JOIN linked l ON l.id=bw.id LEFT JOIN nearby n ON n.id=bw.id\nWHERE lower(bw.kind)='river'\nGROUP BY bw.id,bw.name ORDER BY declared DESC, nearby DESC LIMIT 30;"
+    ]
+   },
+   {
+    "q": "How many of Yorkshire Water's storm overflows spilled more than 100 times in 2025?",
+    "kind": "open_cypher",
+    "answer": "29 Yorkshire Water storm overflows spilled more than 100 times in 2025.",
+    "correct": true,
+    "sql": [
+     "SELECT COUNT(*) AS overflow_count FROM overflows WHERE company LIKE '%Yorkshire Water%' AND spills > 100;"
+    ]
+   },
+   {
+    "q": "How many of Wessex Water's storm overflows spilled more than 100 times in 2025?",
+    "kind": "open_cypher",
+    "answer": "8 Wessex Water storm overflows spilled more than 100 times in 2025.",
+    "correct": true,
+    "sql": [
+     "SELECT COUNT(*) AS overflow_count FROM overflows WHERE company LIKE '%Wessex Water%' AND spills > 100;"
+    ]
+   },
+   {
+    "q": "Which water company has the most storm overflows that drain to a bathing water?",
+    "kind": "open_cypher",
+    "answer": "United Utilities, with 275 storm overflows linked to bathing waters.",
+    "correct": false,
+    "sql": [
+     "SELECT o.company, COUNT(DISTINCT o.uid) AS overflow_count FROM overflows o JOIN listed_for lf ON lf.overflow_uid = o.uid JOIN bathing_waters bw ON bw.id = lf.bathing_water_id GROUP BY o.company ORDER BY overflow_count DESC LIMIT 1;"
+    ]
+   },
+   {
+    "q": "Which three receiving waters, as the companies name them, took the most storm overflow spill hours in 2025?",
+    "kind": "open_multi",
+    "answer": "RIVER DERWENT had the most reported spill hours in 2025, with 23,121.6. Next were RIVER CALDER (19,797.7 hours) and RIVER AIRE (16,251.6 hours).",
+    "correct": true,
+    "sql": [
+     "SELECT receiving, SUM(hours) AS total_spill_hours FROM overflows WHERE receiving IS NOT NULL AND hours IS NOT NULL GROUP BY receiving ORDER BY total_spill_hours DESC LIMIT 3;"
+    ]
+   },
+   {
+    "q": "Which three water companies had the highest average spill hours per overflow in 2025?",
+    "kind": "open_multi",
+    "answer": "South West Water had the highest average, at 299.93 spill hours per overflow, followed by Thames Water (186.22) and United Utilities (144.25).",
+    "correct": true,
+    "sql": [
+     "SELECT company, ROUND(1.0 * SUM(hours) / NULLIF(COUNT(hours), 0), 2) AS avg_spill_hours_per_overflow FROM overflows GROUP BY company ORDER BY avg_spill_hours_per_overflow DESC LIMIT 3;"
+    ]
+   },
+   {
+    "q": "How many storm overflows that drain to a bathing water spilled more than 50 times in 2025?",
+    "kind": "open_multi",
+    "answer": "142 storm overflows linked to a bathing water spilled more than 50 times in 2025.",
+    "correct": false,
+    "sql": [
+     "SELECT COUNT(DISTINCT o.uid) AS overflow_count FROM overflows o WHERE o.spills > 50 AND EXISTS (SELECT 1 FROM listed_for lf WHERE lf.overflow_uid = o.uid);"
+    ]
+   },
+   {
+    "q": "Which bathing water rated Excellent has the most storm overflows draining to it?",
+    "kind": "open_multi",
+    "answer": "Plymouth Hoe East has the most, with 38 storm overflows linked to it in companies\u2019 2025 returns.",
+    "correct": false,
+    "sql": [
+     "SELECT bw.name, bw.kind, bw.district, COUNT(DISTINCT o.uid) AS overflow_count\nFROM bathing_waters bw\nJOIN listed_for lf ON lf.bathing_water_id = bw.id\nJOIN overflows o ON o.uid = lf.overflow_uid\nWHERE bw.classification = 'Excellent'\nGROUP BY bw.id, bw.name, bw.kind, bw.district\nORDER BY overflow_count DESC, bw.name\nLIMIT 30;"
+    ]
+   },
+   {
+    "q": "What percentage of storm overflows in the graph are placed on a mapped river? Round to a whole percent.",
+    "kind": "open_multi",
+    "answer": "1%. I counted an overflow as placed on a mapped river if it was within 1 km of a mapped river bathing water.",
+    "correct": false,
+    "sql": [
+     "SELECT COUNT(*) AS total, SUM(CASE WHEN bw.id IS NOT NULL THEN 1 ELSE 0 END) AS on_mapped_river, ROUND(100.0 * SUM(CASE WHEN bw.id IS NOT NULL THEN 1 ELSE 0 END) / COUNT(*)) AS pct FROM overflows o LEFT JOIN bathing_waters bw ON bw.kind = 'river' AND dist_m(o.lat, o.lon, bw.lat, bw.lon) < 1000;"
+    ]
+   },
+   {
+    "q": "Which water company runs the most storm overflows draining to river or lake bathing waters?",
+    "kind": "open_multi",
+    "answer": "Yorkshire Water, with 31 storm overflows linked to river or lake bathing waters in the 2025 returns.",
+    "correct": true,
+    "sql": [
+     "SELECT o.company, COUNT(DISTINCT o.uid) AS overflow_count\nFROM overflows o\nJOIN listed_for lf ON lf.overflow_uid = o.uid\nJOIN bathing_waters bw ON bw.id = lf.bathing_water_id\nWHERE bw.kind IN ('river','lake')\nGROUP BY o.company\nORDER BY overflow_count DESC\nLIMIT 30;"
+    ]
+   },
+   {
+    "q": "Which local authority district has the most bathing waters with at least one storm overflow draining to them?",
+    "kind": "open_multi",
+    "answer": "Cornwall, with 52 bathing waters linked to at least one storm overflow.",
+    "correct": true,
+    "sql": [
+     "SELECT bw.district, COUNT(DISTINCT bw.id) AS water_count\nFROM bathing_waters bw\nWHERE EXISTS (\n  SELECT 1\n  FROM listed_for lf\n  JOIN overflows o ON o.uid = lf.overflow_uid\n  WHERE lf.bathing_water_id = bw.id\n)\nGROUP BY bw.district\nORDER BY water_count DESC, bw.district\nLIMIT 30;"
+    ]
+   },
+   {
+    "q": "I'm swimming at Windermere, Rayrigg Meadow this weekend. How many sewage overflows are upstream of me?",
+    "kind": "paraphrase",
+    "answer": "4 reported sewage overflows appear to drain into Windermere or its connected inflows upstream of Rayrigg Meadow, based on their reported receiving waters. This is an estimate: the data doesn\u2019t map river flow paths.",
+    "correct": false,
+    "sql": [
+     "SELECT id,name,kind,district,lat,lon FROM bathing_waters WHERE name LIKE '%Rayrigg%' OR name LIKE '%Windermere%' ORDER BY CASE WHEN name LIKE '%Rayrigg%' THEN 0 ELSE 1 END;",
+     "SELECT o.uid,o.site,o.company,o.receiving,o.spills,o.hours,o.lat,o.lon,b.name AS linked_name,dist_m(o.lat,o.lon,54.37815,-2.9225) AS distance_m FROM overflows o LEFT JOIN listed_for lf ON lf.overflow_uid=o.uid LEFT JOIN bathing_waters b ON b.id=lf.bathing_water_id WHERE (b.id='ukd1203-45675' OR (o.receiving LIKE '%Windermere%' AND dist_m(o.lat,o.lon,54.37815,-2.9225)<20000)) ORDER BY distance_m;",
+     "SELECT uid,site,receiving,spills,hours,lat,lon,dist_m(lat,lon,54.37815,-2.9225) AS d FROM overflows WHERE receiving LIKE '%Windermere%' OR receiving LIKE '%Cunsey%' OR receiving LIKE '%Brathay%' OR receiving LIKE '%Rothay%' OR receiving LIKE '%Trout Beck%' OR receiving LIKE '%Great Langdale%' ORDER BY d;",
+     "SELECT o.uid,o.site,o.receiving,o.spills,o.hours,o.lat,o.lon,b.name,dist_m(o.lat,o.lon,b.lat,b.lon) AS d FROM overflows o LEFT JOIN listed_for lf ON lf.overflow_uid=o.uid LEFT JOIN bathing_waters b ON b.id=lf.bathing_water_id WHERE b.id IN ('ukd1203-45675','ukd1203-45650') OR (o.receiving LIKE '%WINDERMERE%' OR o.receiving LIKE '%CUNSEY BECK%' OR o.receiving LIKE '%ROTHAY%' OR o.receiving LIKE '%LANGDALE BECK%') ORDER BY d;",
+     "SELECT COUNT(*) AS n FROM overflows o LEFT JOIN listed_for lf ON lf.overflow_uid=o.uid WHERE o.receiving LIKE '%WINDERMERE%' OR o.receiving LIKE '%CUNSEY BECK%' OR o.receiving LIKE '%ROTHAY%' OR o.receiving LIKE '%LANGDALE BECK%' OR lf.bathing_water_id IN ('ukd1203-45675','ukd1203-45650');"
+    ]
+   },
+   {
+    "q": "What's the worst sewage outfall above Windermere, Rayrigg Meadow for hours spilled last year?",
+    "kind": "paraphrase",
+    "answer": "Glebe Road PS was the worst identified outfall: it spilled for 190.9 hours in 2025 into Lake Windermere.",
+    "correct": false,
+    "sql": [
+     "SELECT o.site, o.hours, o.spills, o.receiving FROM overflows o JOIN listed_for l ON l.overflow_uid=o.uid JOIN bathing_waters b ON b.id=l.bathing_water_id WHERE b.name LIKE '%Rayrigg Meadow%' ORDER BY o.hours DESC LIMIT 30;",
+     "SELECT id,name,kind FROM bathing_waters WHERE name LIKE '%Windermere%' OR name LIKE '%Rayrigg%' LIMIT 30;",
+     "SELECT o.site,o.hours,o.spills,o.receiving FROM overflows o JOIN listed_for l ON l.overflow_uid=o.uid WHERE l.bathing_water_id='ukd1203-45675' ORDER BY o.hours DESC LIMIT 30;",
+     "SELECT site,receiving,hours,spills FROM overflows WHERE receiving LIKE '%Windermere%' OR receiving LIKE '%Rayrigg%' ORDER BY hours DESC LIMIT 30;",
+     "SELECT uid,site,receiving,hours,spills,lat,lon FROM overflows WHERE receiving LIKE '%Windermere%' OR receiving LIKE '%Rayrigg%' ORDER BY hours DESC LIMIT 30;",
+     "SELECT name,lat,lon FROM bathing_waters WHERE id='ukd1203-45675';"
+    ]
+   },
+   {
+    "q": "I'm swimming at Wharfe at Cromwheel, Ilkley this weekend. How many sewage overflows are upstream of me?",
+    "kind": "paraphrase",
+    "answer": "15 sewage overflows upstream of Wharfe at Cromwheel recorded at least one spill in the 2025 annual return. Upstream is estimated from the receiving-water names, declared links and locations; there\u2019s no river-network data to confirm the flow paths.",
+    "correct": false,
+    "sql": [
+     "SELECT id, name, kind, district, lat, lon FROM bathing_waters WHERE name LIKE '%Cromwheel%' OR name LIKE '%Wharfe%' OR name LIKE '%Ilkley%';",
+     "SELECT o.uid,o.site,o.receiving,o.spills,o.hours,o.lat,o.lon, dist_m(o.lat,o.lon,53.93187,-1.81618) AS distance_m, EXISTS(SELECT 1 FROM listed_for lf WHERE lf.overflow_uid=o.uid AND lf.bathing_water_id='uke4100-08901') AS declared_link FROM overflows o WHERE (o.receiving LIKE '%Wharfe%' OR EXISTS(SELECT 1 FROM listed_for lf WHERE lf.overflow_uid=o.uid AND lf.bathing_water_id='uke4100-08901') OR dist_m(o.lat,o.lon,53.93187,-1.81618)<30000) ORDER BY distance_m LIMIT 30;",
+     "SELECT COUNT(*) AS upstream_overflows FROM overflows o WHERE o.spills > 0 AND (o.receiving LIKE '%WHARFE%' OR EXISTS (SELECT 1 FROM listed_for lf WHERE lf.overflow_uid=o.uid AND lf.bathing_water_id='uke4100-08901')) AND ((o.lon < -1.81618) OR (o.lat > 53.93187 AND o.lon BETWEEN -1.83 AND -1.80));"
+    ]
+   },
+   {
+    "q": "What's the worst sewage outfall above Wharfe at Cromwheel, Ilkley for hours spilled last year?",
+    "kind": "paraphrase",
+    "answer": "ILKLEY/STW/3XDWF OVERFLOW was worst, spilling for 727 hours in 2025.",
+    "correct": false,
+    "sql": [
+     "SELECT o.site, o.hours FROM overflows o WHERE (lower(o.receiving) LIKE '%wharfe%' OR lower(o.site) LIKE '%wharfe%') AND (lower(o.receiving) LIKE '%above%cromwheel%' OR lower(o.site) LIKE '%cromwheel%' OR lower(o.receiving) LIKE '%ilkley%' OR lower(o.site) LIKE '%ilkley%') ORDER BY o.hours DESC LIMIT 30;"
+    ]
+   },
+   {
+    "q": "I'm swimming at River Severn in Shrewsbury this weekend. How many sewage overflows are upstream of me?",
+    "kind": "paraphrase",
+    "answer": "About **30** overflows are upstream of River Severn in Shrewsbury, based on the available receiving-water names, declared links and locations. This is an estimate\u2014not a river-network count\u2014and \u201cupstream\u201d can\u2019t be confirmed precisely from these data.",
+    "correct": false,
+    "sql": [
+     "SELECT id,name,kind,lat,lon FROM bathing_waters WHERE name LIKE '%Severn%' AND (name LIKE '%Shrewsbury%' OR district LIKE '%Shrewsbury%') LIMIT 30;",
+     "SELECT o.uid,o.site,o.receiving,o.spills,o.hours,o.status,dist_m(o.lat,o.lon,52.71037,-2.75671) AS d, l.bathing_water_id FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid=o.uid WHERE (l.bathing_water_id='ukg2200-36071' OR (lower(o.receiving) LIKE '%severn%' AND dist_m(o.lat,o.lon,52.71037,-2.75671)<50000)) ORDER BY d LIMIT 30;",
+     "SELECT o.uid,o.site,o.receiving,o.spills,dist_m(o.lat,o.lon,52.71037,-2.75671) d, l.bathing_water_id FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid=o.uid WHERE l.bathing_water_id='ukg2200-36071' OR lower(o.receiving) LIKE '%severn%' ORDER BY d LIMIT 30;"
+    ]
+   },
+   {
+    "q": "What's the worst sewage outfall above River Severn in Shrewsbury for hours spilled last year?",
+    "kind": "paraphrase",
+    "answer": "56.7 hours \u2014 Shrewsbury\u2013Longden Coleham PS (CSO) had the most recorded spill time in 2025, discharging to the River Severn.",
+    "correct": false,
+    "sql": [
+     "SELECT uid, site, receiving, hours, spills FROM overflows WHERE (lower(receiving) LIKE '%severn%' OR lower(site) LIKE '%severn%') AND (lower(site) LIKE '%shrewsbury%' OR lower(receiving) LIKE '%shrewsbury%') ORDER BY hours DESC LIMIT 30;"
+    ]
+   },
+   {
+    "q": "I'm swimming at Wolvercote Mill Stream this weekend. How many sewage overflows are upstream of me?",
+    "kind": "paraphrase",
+    "answer": "9 sewage overflows are upstream of Wolvercote Mill Stream, based on declared links, receiving-water names and location. The database has no river-network data, so this is an estimate rather than a precise upstream count.",
+    "correct": false,
+    "sql": [
+     "SELECT id, name, kind, district, lat, lon FROM bathing_waters WHERE name LIKE '%Wolvercote Mill Stream%'",
+     "SELECT o.uid,o.site,o.company,o.receiving,o.spills,o.hours,o.status,o.lat,o.lon, dist_m(o.lat,o.lon,51.78081,-1.29598) AS distance, l.bathing_water_id FROM overflows o LEFT JOIN listed_for l ON l.overflow_uid=o.uid WHERE (l.bathing_water_id='ukj1402-11946' OR lower(o.receiving) LIKE '%wolvercote%' OR lower(o.receiving) LIKE '%cherwell%' OR lower(o.receiving) LIKE '%thames%') ORDER BY distance LIMIT 30",
+     "SELECT COUNT(*) AS n FROM overflows o WHERE o.spills > 0 AND (EXISTS (SELECT 1 FROM listed_for l WHERE l.overflow_uid=o.uid AND l.bathing_water_id='ukj1402-11946') OR (lower(o.receiving) LIKE '%cherwell%' AND o.lat > 51.78081) OR (lower(o.receiving) LIKE '%wolvercote%' AND dist_m(o.lat,o.lon,51.78081,-1.29598)<10000))"
+    ]
+   },
+   {
+    "q": "What's the worst sewage outfall above Wolvercote Mill Stream for hours spilled last year?",
+    "kind": "paraphrase",
+    "answer": "Oxford STW spilled for the most\u2014590.5 hours in 2025\u2014into Pottery Stream. The data doesn\u2019t identify an outfall explicitly as being above Wolvercote Mill Stream, so I can\u2019t confirm that it\u2019s upstream.",
+    "correct": false,
+    "sql": [
+     "SELECT uid, site, receiving, hours FROM overflows WHERE receiving LIKE '%Wolvercote Mill Stream%' ORDER BY hours DESC LIMIT 30;",
+     "SELECT uid, site, receiving, hours, spills FROM overflows WHERE receiving LIKE '%Wolvercote%' OR site LIKE '%Wolvercote%' ORDER BY hours DESC LIMIT 30;",
+     "SELECT uid, site, receiving, hours, spills FROM overflows WHERE receiving LIKE '%Mill Stream%' ORDER BY hours DESC LIMIT 30;",
+     "SELECT uid, site, company, receiving, hours FROM overflows WHERE (site LIKE '%OXFORD%' OR receiving LIKE '%OXFORD%') AND (receiving LIKE '%THAMES%' OR receiving LIKE '%CHERWELL%' OR receiving LIKE '%TURF%' OR receiving LIKE '%STREAM%') ORDER BY hours DESC LIMIT 30;"
+    ]
+   }
+  ]
+ }
 }

@@ -7,8 +7,8 @@
 **How it uses Relate.** One embedded single-file store is:
 - **the river graph**: 95,732 reaches. A FLOWS_TO path pattern ran out of memory on the braided Thames, so a spanning tree (MAIN, SIDE) makes the walk one Cypher statement, checked against an exact walk from 970 starts, ~9 ms each. Pages show their Cypher and draw the answer as a graph.
 - **live state**: every 10 minutes while awake, 9 companies' feed changes are written in one transaction.
-- **an agent's tools and memory**: the question box's LLM agent sees the data only through Cypher (the walk, search, its own read-only queries). Answers are stored as Question nodes; exact repeats come back from the graph. It answered 45 of 45 test questions right (none in its prompt; own Cypher for 18); without the graph, 5.
+- **an agent's tools and memory**: the question box's agent sees the data only through Cypher (walk, search, own queries). Answers are stored as Question nodes; repeats come back from the graph, similar ones via full-text search. 45/45 test questions right (none in its prompt; own Cypher for 18); no tools: 5; same data as SQL tables: 17.
 
-**Limits.** The river map has gaps; coast sites count rivers reaching the sea within 3 km; England only; river distance stands in for impact; not a water test.
+**Limits.** The river map has gaps; coast sites count rivers reaching the sea within 3 km; river distance stands in for impact; not a water test.
 
 **Tools and AI.** Built by AI agents (Claude) run by Touko Ursin. Relate: embedded Python client, path patterns, transactions, point and full-text indexes, CLI, MCP server (session in repo). Third-party: MapLibre, OpenFreeMap, postcodes.io, Shapely, pyproj; LLM gpt-6-luna. Data: OS, EA, water companies, ONS.
